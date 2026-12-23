@@ -18,7 +18,6 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSettings>
-#include <QSpinBox>
 #include <QTabWidget>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -235,22 +234,9 @@ SettingsDialog::SettingsDialog(QWidget *parent,
                 "licencias que no quieras. Si no hay ninguno marcado, la búsqueda en línea no se hace."),
              this));
 
-    auto *resultsBox = new QGroupBox(tr("Resultados del comparador"), this);
-    auto *resultsForm = new QFormLayout(resultsBox);
-    m_fontResultLimit = new QSpinBox(this);
-    m_fontResultLimit->setObjectName(QStringLiteral("settingsFontResultLimit"));
-    m_fontResultLimit->setRange(et::kDefaultFontResultLimit, et::kMaxFontResultLimit);
-    m_fontResultLimit->setValue(et::fontResultLimit());
-    resultsForm->addRow(tr("Cantidad de resultados:"), m_fontResultLimit);
-    resultsBox->layout()->addWidget(
-        note(tr("Se muestran solo los mejores resultados del comparador. De fábrica son 5; "
-                "súbelo hasta 20 si quieres ver más alternativas."),
-             this));
-
     auto *fontsPage = new QWidget(this);
     auto *fontsLayout = new QVBoxLayout(fontsPage);
     fontsLayout->addWidget(folderBox);
-    fontsLayout->addWidget(resultsBox);
     fontsLayout->addWidget(sourcesBox);
     fontsLayout->addStretch(1);
 
@@ -358,9 +344,4 @@ QStringList SettingsDialog::fontProviders() const
             ids << check->property("providerId").toString();
     }
     return ids;
-}
-
-int SettingsDialog::fontResultLimit() const
-{
-    return m_fontResultLimit ? m_fontResultLimit->value() : et::kDefaultFontResultLimit;
 }

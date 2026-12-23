@@ -81,7 +81,6 @@ QJsonObject TextBlock::toJson() const
     object.insert(QStringLiteral("suggestedTranslation"), suggestedTranslation);
     object.insert(QStringLiteral("confidence"), confidence);
     object.insert(QStringLiteral("vertical"), vertical);
-    object.insert(QStringLiteral("scene"), scene);
     object.insert(QStringLiteral("status"), blockStatusToString(status));
     object.insert(QStringLiteral("engine"), engine);
 
@@ -125,7 +124,6 @@ TextBlock TextBlock::fromJson(const QJsonObject &object)
     block.suggestedTranslation = object.value(QStringLiteral("suggestedTranslation")).toString();
     block.confidence = object.value(QStringLiteral("confidence")).toDouble(-1.0);
     block.vertical = object.value(QStringLiteral("vertical")).toBool(false);
-    block.scene = std::max(1, object.value(QStringLiteral("scene")).toInt(1));
     block.status = blockStatusFromString(object.value(QStringLiteral("status")).toString());
     block.engine = object.value(QStringLiteral("engine")).toString();
 

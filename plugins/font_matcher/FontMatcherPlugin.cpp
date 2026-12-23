@@ -1,7 +1,5 @@
 #include "FontMatcherPlugin.h"
 
-#include "../onnx_ocr/LightFill.h"
-
 #include <QCryptographicHash>
 #include <QDataStream>
 #include <QDir>
@@ -35,78 +33,9 @@ namespace {
 constexpr int kLineHeight = 32;        ///< Alto del mapa de línea normalizado.
 constexpr int kGlyphHeight = 24;       ///< Alto del mapa de un glifo.
 constexpr double kMinimumScore = 0.35; ///< Sin esto no hay forma parecida que mostrar.
-constexpr double kReliableScore = 0.60;///< Coincidencia de forma sostenida, no probabilidad.
+constexpr double kReliableScore = 0.75;///< Coincidencia de forma sostenida, no probabilidad.
 constexpr double kRelativeMargin = 0.80;///< Se muestra un conjunto amplio, no solo el primero.
 constexpr double kDuplicateSimilarity = 0.93; ///< Casi iguales: se conserva la mejor.
-
-/// Limpia el texto que llega del OCR sin cambiar sus letras: une los espacios
-/// sobrantes, quita el espacio antes de un signo de cierre o después de uno de
-/// apertura ("TODAY 'S" → "TODAY'S", "patreon .com" → "patreon.com") y
-/// unifica signos tipográficos que el OCR confunde con otros (comilla curva,
-/// espacio duro, punto medio). Así la fuente candidata se dibuja con el
-/// espaciado que de verdad tiene el rótulo.
-QString normalizeMatchText(const QString &raw)
-{
-    QString spaced;
-    spaced.reserve(raw.size());
-    for (QChar character : raw) {
-        if (character == QChar(0x00A0) || character.category() == QChar::Separator_Space)
-            character = QLatin1Char(' ');
-        else if (character == QChar(0x2018) || character == QChar(0x2019))
-            character = QLatin1Char('\'');
-        else if (character == QChar(0x201C) || character == QChar(0x201D))
-            character = QLatin1Char('"');
-        else if (character == QChar(0x00B7) || character == QChar(0x2022))
-            character = QLatin1Char('.');
-        else if (character == QChar(0x2013) || character == QChar(0x2014))
-            character = QLatin1Char('-');
-        spaced.append(character);
-    }
-    spaced = spaced.simplified();
-    QString out;
-    out.reserve(spaced.size());
-    const QString closes = QStringLiteral(".,!?;:%)]}\"\u2026");
-    const QString opens = QStringLiteral("([{\"");
-    for (int i = 0; i < spaced.size(); ++i) {
-        const QChar character = spaced.at(i);
-        if (character == QLatin1Char(' ')) {
-            if (i + 1 < spaced.size() && closes.contains(spaced.at(i + 1)))
-                continue;
-            if (!out.isEmpty() && opens.contains(out.back()))
-                continue;
-        }
-        out.append(character);
-    }
-    return out.trimmed();
-}
-
-/// ¿El OCR partió palabras en fragmentos muy cortos? Un token de una letra que
-/// no es una palabra de verdad ("A", "I") o varios fragmentos de una o dos
-/// letras seguidos delatan una palabra rota ("FI N ISH ED", "U ARE SOCH").
-bool looksLikeSplitOcrText(const QString &text)
-{
-    const QStringList tokens = text.split(QLatin1Char(' '), Qt::SkipEmptyParts);
-    if (tokens.size() < 2)
-        return false;
-    int fragments = 0;
-    for (const QString &token : tokens) {
-        int letters = 0;
-        for (const QChar character : token) {
-            if (character.isLetter())
-                ++letters;
-        }
-        if (letters == 0)
-            continue;
-        if (letters == 1) {
-            const QChar only = token.at(0).toLower();
-            if (only != QLatin1Char('a') && only != QLatin1Char('i'))
-                return true;
-        }
-        if (letters <= 2 && letters == token.size())
-            ++fragments;
-    }
-    return tokens.size() >= 3 && fragments * 2 >= tokens.size();
-}
 constexpr int kCandidateBudget = 800;  ///< Estilos rasterizados tras el prefiltro.
 constexpr double kAspectWindow = 2.2;  ///< Solo descarta lo que no puede corresponder.
 constexpr int kMaxCandidates = 20;     ///< Tamaño del conjunto que se devuelve.
@@ -154,34 +83,6 @@ static const QSet<QString> googleFamilySlugs = {
     QStringLiteral("Griffy"), QStringLiteral("Loved by the King"),
     QStringLiteral("Just Another Hand"), QStringLiteral("Nothing You Could Do"),
     QStringLiteral("Homemade Apple"),
-    // Rotulación de cómic y rótulos con contorno: letras gruesas, redondeadas
-    // o inclinadas parecidas a las de "I'M FLYING!?", "EVER!" y "HELP!".
-    QStringLiteral("Londrina Solid"), QStringLiteral("Londrina Shadow"),
-    QStringLiteral("Londrina Outline"), QStringLiteral("Chango"),
-    QStringLiteral("Spicy Rice"), QStringLiteral("Risque"), QStringLiteral("Ribeye"),
-    QStringLiteral("Lalezar"), QStringLiteral("Kavoon"), QStringLiteral("Modak"),
-    QStringLiteral("Rammetto One"), QStringLiteral("Rubik Bubbles"),
-    QStringLiteral("Rubik Wet Paint"), QStringLiteral("Bagel Fat One"),
-    QStringLiteral("Grandstander"), QStringLiteral("Bakbak One"),
-    QStringLiteral("Shrikhand"), QStringLiteral("Coiny"), QStringLiteral("Bowlby One"),
-    QStringLiteral("Ewert"), QStringLiteral("Racing Sans One"),
-    QStringLiteral("Kaushan Script"), QStringLiteral("Oleo Script"),
-    QStringLiteral("Pacifico"),
-    // Cuarta tanda: rotulación de cómic y manuscrita de bocadillo muy usada.
-    QStringLiteral("Bangers"), QStringLiteral("Comic Neue"),
-    QStringLiteral("Chicle"), QStringLiteral("Passion One"),
-    QStringLiteral("Gochi Hand"), QStringLiteral("Indie Flower"),
-    QStringLiteral("Architects Daughter"), QStringLiteral("Covered By Your Grace"),
-    QStringLiteral("Just Me Again Down Here"), QStringLiteral("Patrick Hand"),
-    QStringLiteral("Shadows Into Light"), QStringLiteral("Shadows Into Light Two"),
-    QStringLiteral("Kalam"), QStringLiteral("Handlee"), QStringLiteral("Caveat"),
-    QStringLiteral("Neucha"), QStringLiteral("Pangolin"), QStringLiteral("Bad Script"),
-    QStringLiteral("Marck Script"), QStringLiteral("Underdog"),
-    QStringLiteral("Pompiere"), QStringLiteral("Short Stack"),
-    QStringLiteral("Coming Soon"), QStringLiteral("Crafty Girls"),
-    QStringLiteral("Walter Turncoat"), QStringLiteral("Patrick Hand SC"),
-    QStringLiteral("Faster One"), QStringLiteral("Sonsie One"),
-    QStringLiteral("Delius"), QStringLiteral("Bowlby One SC"),
     // CJK en línea: solo se descargan cuando el bloque usa escritura CJK.
     QStringLiteral("Noto Sans JP"), QStringLiteral("Yusei Magic"),
     QStringLiteral("Hachi Maru Pop"), QStringLiteral("Dela Gothic One"),
@@ -192,22 +93,21 @@ static const QSet<QString> googleFamilySlugs = {
 };
 
 static const QHash<QString, QString> daFontSlugs = {
-    // Slugs de la página de DaFont (con guiones), no del parámetro de descarga.
-    {QStringLiteral("Anime Ace"), QStringLiteral("anime-ace-bb")},
+    {QStringLiteral("Anime Ace"), QStringLiteral("anime_ace")},
+    {QStringLiteral("Wild Words"), QStringLiteral("wild_words")},
+    {QStringLiteral("Annie Letter"), QStringLiteral("annie_letter")},
     {QStringLiteral("Digital Strip"), QStringLiteral("digital_strip")},
-    {QStringLiteral("Komika Text"), QStringLiteral("komika-text")},
+    {QStringLiteral("Komika Text"), QStringLiteral("komika_text")},
+    {QStringLiteral("CCDave Gibbons"), QStringLiteral("ccdave_gibbons")},
+    {QStringLiteral("Comicrazy"), QStringLiteral("comicrazy")},
+    {QStringLiteral("Bangers Smash"), QStringLiteral("bangers_smash")},
+    {QStringLiteral("Captain Comic"), QStringLiteral("captain_comic")},
     {QStringLiteral("Expressway"), QStringLiteral("expressway")},
 };
 
 static const QSet<QString> squirrelFamilies = {
     QStringLiteral("Komika Text"), QStringLiteral("Vollkorn"), QStringLiteral("Delius"),
     QStringLiteral("Handlee"), QStringLiteral("Caveat"),
-    QStringLiteral("Indie Flower"), QStringLiteral("Architects Daughter"),
-    QStringLiteral("Kalam"), QStringLiteral("Pompiere"), QStringLiteral("Short Stack"),
-    QStringLiteral("Passion One"), QStringLiteral("Permanent Marker"),
-    QStringLiteral("Luckiest Guy"), QStringLiteral("Bungee"), QStringLiteral("Titan One"),
-    QStringLiteral("Boogaloo"), QStringLiteral("Sniglet"), QStringLiteral("Pacifico"),
-    QStringLiteral("Bubblegum Sans"),
 };
 
 /// Fontsource: familia y su nombre en la web del archivo.
@@ -223,43 +123,6 @@ static const QHash<QString, QString> fontSourceSlugs = {
     {QStringLiteral("Monoton"), QStringLiteral("monoton")},
     {QStringLiteral("Bungee Shade"), QStringLiteral("bungee-shade")},
     {QStringLiteral("Archivo Black"), QStringLiteral("archivo-black")},
-    {QStringLiteral("Bangers"), QStringLiteral("bangers")},
-    {QStringLiteral("Comic Neue"), QStringLiteral("comic-neue")},
-    {QStringLiteral("Gochi Hand"), QStringLiteral("gochi-hand")},
-    {QStringLiteral("Indie Flower"), QStringLiteral("indie-flower")},
-    {QStringLiteral("Architects Daughter"), QStringLiteral("architects-daughter")},
-    {QStringLiteral("Covered By Your Grace"), QStringLiteral("covered-by-your-grace")},
-    {QStringLiteral("Just Me Again Down Here"), QStringLiteral("just-me-again-down-here")},
-    {QStringLiteral("Shadows Into Light"), QStringLiteral("shadows-into-light")},
-    {QStringLiteral("Kalam"), QStringLiteral("kalam")},
-    {QStringLiteral("Handlee"), QStringLiteral("handlee")},
-    {QStringLiteral("Caveat"), QStringLiteral("caveat")},
-    {QStringLiteral("Neucha"), QStringLiteral("neucha")},
-    {QStringLiteral("Pangolin"), QStringLiteral("pangolin")},
-    {QStringLiteral("Bad Script"), QStringLiteral("bad-script")},
-    {QStringLiteral("Marck Script"), QStringLiteral("marck-script")},
-    {QStringLiteral("Underdog"), QStringLiteral("underdog")},
-    {QStringLiteral("Pompiere"), QStringLiteral("pompiere")},
-    {QStringLiteral("Short Stack"), QStringLiteral("short-stack")},
-    {QStringLiteral("Coming Soon"), QStringLiteral("coming-soon")},
-    {QStringLiteral("Crafty Girls"), QStringLiteral("crafty-girls")},
-    {QStringLiteral("Passion One"), QStringLiteral("passion-one")},
-    {QStringLiteral("Permanent Marker"), QStringLiteral("permanent-marker")},
-    {QStringLiteral("Luckiest Guy"), QStringLiteral("luckiest-guy")},
-    {QStringLiteral("Chewy"), QStringLiteral("chewy")},
-    {QStringLiteral("Bungee"), QStringLiteral("bungee")},
-    {QStringLiteral("Titan One"), QStringLiteral("titan-one")},
-    {QStringLiteral("Sigmar One"), QStringLiteral("sigmar-one")},
-    {QStringLiteral("Carter One"), QStringLiteral("carter-one")},
-    {QStringLiteral("Boogaloo"), QStringLiteral("boogaloo")},
-    {QStringLiteral("Sniglet"), QStringLiteral("sniglet")},
-    {QStringLiteral("Itim"), QStringLiteral("itim")},
-    {QStringLiteral("Mali"), QStringLiteral("mali")},
-    {QStringLiteral("Sriracha"), QStringLiteral("sriracha")},
-    {QStringLiteral("Pacifico"), QStringLiteral("pacifico")},
-    {QStringLiteral("Fredoka"), QStringLiteral("fredoka")},
-    {QStringLiteral("Bubblegum Sans"), QStringLiteral("bubblegum-sans")},
-    {QStringLiteral("Londrina Solid"), QStringLiteral("londrina-solid")},
 };
 
 /// Open Font Library: familia y nombre del proyecto en la web.
@@ -309,66 +172,6 @@ static const QHash<QString, QString> collletttivoSlugs = {
     {QStringLiteral("Ortica"), QStringLiteral("ortica")},
 };
 
-/// DaFont: mapa completo (la lista de slugs de OnlineFonts.cpp).
-static const QHash<QString, QString> daFontFullSlugs = {
-    {QStringLiteral("Anime Ace"), QStringLiteral("anime_ace_bb")},
-    {QStringLiteral("Wild Words"), QStringLiteral("wild_words")},
-    {QStringLiteral("Annie Letter"), QStringLiteral("annie_letter")},
-    {QStringLiteral("Digital Strip"), QStringLiteral("digital_strip")},
-    {QStringLiteral("Komika Text"), QStringLiteral("komika_text")},
-    {QStringLiteral("CCDave Gibbons"), QStringLiteral("ccdave_gibbons")},
-    {QStringLiteral("Comicrazy"), QStringLiteral("comicrazy")},
-    {QStringLiteral("Bangers Smash"), QStringLiteral("bangers_smash")},
-    {QStringLiteral("Captain Comic"), QStringLiteral("captain_comic")},
-    {QStringLiteral("Expressway"), QStringLiteral("expressway")},
-    {QStringLiteral("Xtradex"), QStringLiteral("xtradex")},
-};
-
-/// FontMeme: slug de la fuente (la ficha es fontmeme.com/fonts/<slug>-font/).
-static const QHash<QString, QString> fontMemeSlugs = {
-    {QStringLiteral("Bangers"), QStringLiteral("bangers")},
-    {QStringLiteral("Komika Text"), QStringLiteral("komika-text")},
-    {QStringLiteral("Action Man"), QStringLiteral("action-man")},
-    {QStringLiteral("Komika Title"), QStringLiteral("komika-title")},
-    {QStringLiteral("Badaboom BB"), QStringLiteral("badaboom-bb")},
-    {QStringLiteral("Digital Strip"), QStringLiteral("digital-strip")},
-    {QStringLiteral("Manga Temple"), QStringLiteral("manga-temple")},
-    {QStringLiteral("Adam Warren Pro"), QStringLiteral("adam-warren-pro")},
-    {QStringLiteral("SF Cartoonist Hand"), QStringLiteral("sf-cartoonist-hand")},
-    {QStringLiteral("VTC Letterer Pro"), QStringLiteral("vtc-letterer-pro")},
-    {QStringLiteral("Xtradex"), QStringLiteral("xtradex")},
-};
-
-/// FontDownload: slug de la fuente.
-static const QHash<QString, QString> fontDownloadSlugs = {
-    {QStringLiteral("Bangers"), QStringLiteral("bangers")},
-    {QStringLiteral("Komika Axis"), QStringLiteral("komika-axis")},
-    {QStringLiteral("Komika Text"), QStringLiteral("komika-text")},
-    {QStringLiteral("Komika Hand"), QStringLiteral("komika-hand")},
-    {QStringLiteral("Badaboom BB"), QStringLiteral("badaboom-bb")},
-    {QStringLiteral("Anime Ace"), QStringLiteral("anime-ace")},
-    {QStringLiteral("Digital Strip"), QStringLiteral("digital-strip")},
-    {QStringLiteral("Manga Temple"), QStringLiteral("manga-temple")},
-    {QStringLiteral("Action Man"), QStringLiteral("action-man")},
-    {QStringLiteral("Toonish"), QStringLiteral("toonish")},
-    {QStringLiteral("Xtradex"), QStringLiteral("xtradex")},
-};
-
-/// FontGet: slug de la fuente.
-static const QHash<QString, QString> fontGetSlugs = {
-    {QStringLiteral("Bangers"), QStringLiteral("bangers")},
-    {QStringLiteral("Komika Axis"), QStringLiteral("komika-axis")},
-    {QStringLiteral("Komika Text"), QStringLiteral("komika-text")},
-    {QStringLiteral("Komika Hand"), QStringLiteral("komika-hand")},
-    {QStringLiteral("Action Comics"), QStringLiteral("action-comics")},
-    {QStringLiteral("Badaboom BB"), QStringLiteral("badaboom-bb")},
-    {QStringLiteral("Anime Ace"), QStringLiteral("anime-ace")},
-    {QStringLiteral("Digital Strip"), QStringLiteral("digital-strip")},
-    {QStringLiteral("Manga Temple"), QStringLiteral("manga-temple")},
-    {QStringLiteral("Toonish"), QStringLiteral("toonish")},
-    {QStringLiteral("Xtradex"), QStringLiteral("xtradex")},
-};
-
 /// Fontshare (Indian Type Foundry): familia y su nombre en la web.
 static const QHash<QString, QString> fontShareSlugs = {
     {QStringLiteral("Comico"), QStringLiteral("comico")},
@@ -397,12 +200,10 @@ bool isOnlineFamily(const QString &family, const QStringList &extraDirs,
     if (extraNames.contains(family))
         return true;
     if (googleFamilySlugs.contains(family) || daFontSlugs.contains(family)
-        || daFontFullSlugs.contains(family) || squirrelFamilies.contains(family)
-        || fontSourceSlugs.contains(family) || fontShareSlugs.contains(family)
-        || openFontLibrarySlugs.contains(family) || fontPicnicSlugs.contains(family)
-        || velvetyneSlugs.contains(family) || collletttivoSlugs.contains(family)
-        || fontMemeSlugs.contains(family) || fontDownloadSlugs.contains(family)
-        || fontGetSlugs.contains(family))
+        || squirrelFamilies.contains(family) || fontSourceSlugs.contains(family)
+        || fontShareSlugs.contains(family) || openFontLibrarySlugs.contains(family)
+        || fontPicnicSlugs.contains(family) || velvetyneSlugs.contains(family)
+        || collletttivoSlugs.contains(family))
         return true;
     return false;
 }
@@ -422,43 +223,6 @@ struct InkShape {
     int nativeHeight = 0;
     bool valid = false;
 };
-
-/// Complejidad de contorno del mapa: píxeles de tinta adyacentes al fondo,
-/// normalizados por el número de caracteres. Proxy de nodos de trazo
-/// comparable entre recorte y candidato.
-double boundaryComplexity(const QImage &coverage, int letterCount)
-{
-    if (coverage.isNull() || coverage.width() < 2 || coverage.height() < 2)
-        return 0.0;
-    int boundary = 0;
-    for (int y = 0; y < coverage.height(); ++y) {
-        for (int x = 0; x < coverage.width(); ++x) {
-            if (coverage.constScanLine(y)[x] >= 96)
-                continue; // fondo, no tinta
-            // píxel de tinta: cuenta si algún vecino es fondo
-            bool hasBg = false;
-            const int dx[4] = {-1, 1, 0, 0};
-            const int dy[4] = {0, 0, -1, 1};
-            for (int k = 0; k < 4; ++k) {
-                const int nx = x + dx[k];
-                const int ny = y + dy[k];
-                if (nx < 0 || ny < 0 || nx >= coverage.width()
-                    || ny >= coverage.height()) {
-                    hasBg = true;
-                    break;
-                }
-                if (coverage.constScanLine(ny)[nx] < 96) {
-                    hasBg = true;
-                    break;
-                }
-            }
-            if (hasBg)
-                ++boundary;
-        }
-    }
-    return static_cast<double>(boundary)
-           / std::max(1, letterCount * coverage.height());
-}
 
 /// Convierte un recorte o un render en un mapa de cobertura con la tinta
 /// siempre clara (255) sobre fondo 0, con independencia de la polaridad.
@@ -669,7 +433,6 @@ QImage coverageFromImage(const QImage &source, int letters = 0)
                && std::abs(darkReading.spread - lightReading.spread) > 0.02) {
         useDark = darkReading.spread < lightReading.spread;
     }
-    
     // La lectura correcta aísla un renglón; la invertida deja el recorte
     // entero como una sola banda (el fondo es tinta y no hay huecos). Si una
     // lectura recorta a menos del 70% del alto y la otra no, gana la primera.
@@ -698,232 +461,10 @@ QImage coverageFromImage(const QImage &source, int letters = 0)
         if (std::abs(darkDistance - lightDistance) > 0.35)
             useDark = darkDistance < lightDistance;
     }
-    if (useDark)
-        return darkCoverage;
-    const QImage pruned = pruneBorderComponents(lightCoverage);
-    // Si la poda eliminó toda la tinta (recorte con texto pegado al borde),
-    // se conserva la cobertura sin podar para no devolver un recorte vacío.
-    qint64 prunedInk = 0;
-    for (int y = 0; y < pruned.height(); ++y) {
-        const uchar *row = pruned.constScanLine(y);
-        for (int x = 0; x < pruned.width(); ++x)
-            if (row[x] >= 96)
-                ++prunedInk;
-    }
-    return prunedInk > 0 ? pruned : lightCoverage;
+    return useDark ? darkCoverage : pruneBorderComponents(lightCoverage);
 }
 
 void soften(QImage &image);
-
-/// Cobertura de la tinta a partir del relleno de color de un rótulo.
-///
-/// Rótulos de cómic con relleno de color (azul, verde, rosa) dentro de un
-/// contorno negro sobre fondo claro: la cobertura en gris se queda con la
-/// silueta del contorno y las letras salen como huecos. Los píxeles saturados
-/// son solo el relleno de las letras. Devuelve nulo si la máscara no parece
-/// un relleno de texto (fracción de color, alto y varios trazos separados).
-QImage coloredFillCoverage(const QImage &source)
-{
-    if (source.isNull())
-        return {};
-    const QImage rgb = source.convertToFormat(QImage::Format_RGB32);
-    if (rgb.isNull())
-        return {};
-    const int width = rgb.width();
-    const int height = rgb.height();
-    QImage mask(width, height, QImage::Format_Grayscale8);
-    mask.fill(0);
-    int colored = 0;
-    int top = height;
-    int bottom = -1;
-    for (int y = 0; y < height; ++y) {
-        const QRgb *line = reinterpret_cast<const QRgb *>(rgb.constScanLine(y));
-        uchar *out = mask.scanLine(y);
-        for (int x = 0; x < width; ++x) {
-            const QRgb pixel = line[x];
-            const int high = std::max({qRed(pixel), qGreen(pixel), qBlue(pixel)});
-            const int low = std::min({qRed(pixel), qGreen(pixel), qBlue(pixel)});
-            if (high - low >= 60 && high >= 100) {
-                out[x] = 255;
-                ++colored;
-                top = std::min(top, y);
-                bottom = std::max(bottom, y);
-            }
-        }
-    }
-    const qint64 total = static_cast<qint64>(width) * height;
-    if (bottom < top || colored * 100 < total * 3 || colored * 100 > total * 55)
-        return {};
-    if ((bottom - top + 1) * 100 < height * 40)
-        return {};
-    // Varios trazos separados: letras, no una mancha de fondo.
-    int runs = 0;
-    bool inRun = false;
-    for (int x = 0; x < width; ++x) {
-        bool ink = false;
-        for (int y = 0; y < height && !ink; ++y)
-            ink = mask.constScanLine(y)[x] != 0;
-        if (ink && !inRun)
-            ++runs;
-        inRun = ink;
-    }
-    if (runs < 3)
-        return {};
-    return mask;
-}
-
-/// Cobertura del relleno claro interior de un rótulo con contorno oscuro.
-///
-/// La máscara de relleno blanco de LightFill.h exige blanco puro (>= 235);
-/// en muchas viñetas el relleno es blanco apagado o crema (200-240) y el
-/// fondo es claro, así que esa máscara no se activa y la cobertura en gris
-/// se queda con el contorno (letras huecas). Aquí el umbral se calcula del
-/// propio recorte por percentiles de luminancia y solo se conservan los
-/// componentes claros que no tocan el borde y que están rodeados de trazo
-/// oscuro; el fondo claro pegado al marco se descarta. Devuelve nulo si la
-/// máscara no parece un relleno de texto.
-QImage lightFillCoverage(const QImage &source, int *inkPercent = nullptr)
-{
-    if (inkPercent)
-        *inkPercent = 0;
-    if (source.isNull())
-        return {};
-    const QImage rgb = source.convertToFormat(QImage::Format_RGB32);
-    const int width = rgb.width();
-    const int height = rgb.height();
-    const int total = width * height;
-    if (width < 8 || height < 8 || total < 200)
-        return {};
-    std::vector<uchar> lum(static_cast<size_t>(total), 0);
-    qint64 histogram[256] = {0};
-    for (int y = 0; y < height; ++y) {
-        const QRgb *row = reinterpret_cast<const QRgb *>(rgb.constScanLine(y));
-        uchar *out = lum.data() + static_cast<size_t>(y) * width;
-        for (int x = 0; x < width; ++x) {
-            const QRgb pixel = row[x];
-            const int value = (qRed(pixel) * 77 + qGreen(pixel) * 150 + qBlue(pixel) * 29) >> 8;
-            out[x] = static_cast<uchar>(value);
-            ++histogram[value];
-        }
-    }
-    const auto levelAt = [&histogram, total](double fraction) {
-        qint64 accumulated = 0;
-        const qint64 limit = std::max<qint64>(1, static_cast<qint64>(total * fraction));
-        for (int value = 0; value < 256; ++value) {
-            accumulated += histogram[value];
-            if (accumulated >= limit)
-                return value;
-        }
-        return 255;
-    };
-    const int darkest = levelAt(0.004);
-    const int lightest = levelAt(0.996);
-    const int span = lightest - darkest;
-    if (span < 40)
-        return {}; // Sin contraste claro/oscuro: no hay relleno que separar.
-    const int lightThreshold = darkest + (span * 72) / 100;
-    const int darkThreshold = darkest + (span * 40) / 100;
-    std::vector<uchar> light(static_cast<size_t>(total), 0);
-    for (int index = 0; index < total; ++index)
-        light[static_cast<size_t>(index)] = lum[static_cast<size_t>(index)] >= lightThreshold ? 1 : 0;
-    // Contorno oscuro con margen de 1 px (halo de antialias).
-    const auto darkNear = [&lum, width, height, darkThreshold](int x, int y) {
-        for (int ny = std::max(0, y - 1); ny <= std::min(height - 1, y + 1); ++ny) {
-            const uchar *row = lum.data() + static_cast<size_t>(ny) * width;
-            for (int nx = std::max(0, x - 1); nx <= std::min(width - 1, x + 1); ++nx) {
-                if (row[nx] <= darkThreshold)
-                    return true;
-            }
-        }
-        return false;
-    };
-    std::vector<int> labels(static_cast<size_t>(total), -1);
-    std::vector<int> stack;
-    stack.reserve(4096);
-    QVector<uchar> keep(1, 0);
-    int nextLabel = 1;
-    for (int y0 = 0; y0 < height; ++y0) {
-        for (int x0 = 0; x0 < width; ++x0) {
-            const int start = y0 * width + x0;
-            if (!light[static_cast<size_t>(start)] || labels[static_cast<size_t>(start)] != -1)
-                continue;
-            const int label = nextLabel++;
-            keep.append(0);
-            labels[static_cast<size_t>(start)] = label;
-            stack.clear();
-            stack.push_back(start);
-            bool touchesBorder = false;
-            int darkEdges = 0;
-            int otherEdges = 0;
-            while (!stack.empty()) {
-                const int index = stack.back();
-                stack.pop_back();
-                const int cx = index % width;
-                const int cy = index / width;
-                if (cx == 0 || cy == 0 || cx + 1 == width || cy + 1 == height)
-                    touchesBorder = true;
-                const auto visit = [&](int nx, int ny) {
-                    const int next = ny * width + nx;
-                    if (light[static_cast<size_t>(next)]) {
-                        if (labels[static_cast<size_t>(next)] == -1) {
-                            labels[static_cast<size_t>(next)] = label;
-                            stack.push_back(next);
-                        }
-                        return;
-                    }
-                    if (darkNear(nx, ny))
-                        ++darkEdges;
-                    else
-                        ++otherEdges;
-                };
-                if (cx > 0)
-                    visit(cx - 1, cy);
-                if (cx + 1 < width)
-                    visit(cx + 1, cy);
-                if (cy > 0)
-                    visit(cx, cy - 1);
-                if (cy + 1 < height)
-                    visit(cx, cy + 1);
-            }
-            const int nonBorder = darkEdges + otherEdges;
-            if (!touchesBorder && nonBorder > 0 && darkEdges * 100 >= nonBorder * 55)
-                keep[label] = 1;
-        }
-    }
-    QImage mask(width, height, QImage::Format_Grayscale8);
-    mask.fill(0);
-    int ink = 0;
-    for (int y = 0; y < height; ++y) {
-        const uchar *row = light.data() + static_cast<size_t>(y) * width;
-        uchar *out = mask.scanLine(y);
-        for (int x = 0; x < width; ++x) {
-            const int index = y * width + x;
-            const int label = labels[static_cast<size_t>(index)];
-            if (row[x] && label >= 0 && keep[label]) {
-                out[x] = 255;
-                ++ink;
-            }
-        }
-    }
-    if (inkPercent)
-        *inkPercent = static_cast<int>(ink * 100 / std::max(1, total));
-    if (ink * 100 < total * 8 || ink * 100 > total * 45)
-        return {}; // Muy poca tinta (contraformas) o demasiada (una mancha de fondo).
-    // Varios trazos separados: letras, no una mancha.
-    int runs = 0;
-    bool inRun = false;
-    for (int x = 0; x < width; ++x) {
-        bool columnInk = false;
-        for (int y = 0; y < height && !columnInk; ++y)
-            columnInk = mask.constScanLine(y)[x] != 0;
-        if (columnInk && !inRun)
-            ++runs;
-        inRun = columnInk;
-    }
-    if (runs < 3)
-        return {};
-    return mask;
-}
 
 /// Elimina los manchones y halos de fondo que no son letras.
 ///
@@ -1061,55 +602,6 @@ InkShape shapeFromCoverage(const QImage &coverage, int targetHeight, bool thinIn
     return shape;
 }
 
-/// Adelgaza la tinta `radius` píxeles por cada lado.
-///
-/// Muchas fuentes de la página llevan un contorno añadido con un editor: la
-/// letra real está dentro y el borde engorda el trazo y une letras vecinas.
-/// Un filtro de mínimo separa ambas capas: el interior de la letra se conserva
-/// y el contorno desaparece. Se aplica como variante alternativa; el recorte
-/// original se sigue comparando tal cual.
-QImage erodeInk(const QImage &coverage, int radius)
-{
-    if (coverage.isNull() || radius <= 0)
-        return coverage;
-    const int width = coverage.width();
-    const int height = coverage.height();
-    // Erosión binaria en dos pasadas: un píxel sigue siendo tinta si todo su
-    // entorno lo es. El valor de cobertura original se conserva donde queda
-    // tinta, para no adelgazar además los bordes suaves del trazo.
-    QImage horizontal(width, height, QImage::Format_Grayscale8);
-    for (int y = 0; y < height; ++y) {
-        const uchar *row = coverage.constScanLine(y);
-        uchar *dst = horizontal.scanLine(y);
-        for (int x = 0; x < width; ++x) {
-            bool ink = true;
-            for (int k = std::max(0, x - radius); k <= std::min(width - 1, x + radius); ++k) {
-                if (row[k] < 128) {
-                    ink = false;
-                    break;
-                }
-            }
-            dst[x] = ink ? 255 : 0;
-        }
-    }
-    QImage out(width, height, QImage::Format_Grayscale8);
-    for (int y = 0; y < height; ++y) {
-        const uchar *row = coverage.constScanLine(y);
-        uchar *dst = out.scanLine(y);
-        for (int x = 0; x < width; ++x) {
-            bool ink = true;
-            for (int k = std::max(0, y - radius); k <= std::min(height - 1, y + radius); ++k) {
-                if (horizontal.constScanLine(k)[x] < 128) {
-                    ink = false;
-                    break;
-                }
-            }
-            dst[x] = ink ? row[x] : 0;
-        }
-    }
-    return out;
-}
-
 /// Suaviza el mapa con una pasada [1 2 1]/4.
 ///
 /// Da tolerancia de aproximadamente un píxel sin engordar el trazo ni perder
@@ -1139,67 +631,13 @@ void soften(QImage &image)
     image = out;
 }
 
-double shapeCorrelation(const QImage &a, const QImage &b, int maxShift,
-                        bool matchWidth);
-
-/// Puntuación guiada por los glifos del candidato: cada caja de glifo del
-/// candidato delimita una banda vertical que se recorta en el recorte objetivo
-/// proporcionalmente, y se correlaciona la forma de esa banda. El promedio
-/// ponderado por el ancho de cada glifo es la nota. Los glifos anchos (más
-/// información) pesan más (confianza por glifo).
-double glyphGuidedScore(const QImage &targetCoverage, const QImage &candidateCoverage,
-                        const QVector<QRect> &glyphBoxes, const QSize &renderedSize)
-{
-    if (targetCoverage.isNull() || candidateCoverage.isNull() || glyphBoxes.isEmpty())
-        return -1.0;
-    if (targetCoverage.height() != candidateCoverage.height())
-        return -1.0;
-    const int H = candidateCoverage.height();
-    const double sx = static_cast<double>(candidateCoverage.width()) / std::max(1, renderedSize.width());
-    const double sy = static_cast<double>(H) / std::max(1, renderedSize.height());
-    double totalWeight = 0.0;
-    double weighted = 0.0;
-    for (const QRect &box : glyphBoxes) {
-        int x0 = static_cast<int>(std::floor(box.left() * sx));
-        int x1 = static_cast<int>(std::ceil((box.right() + 1) * sx));
-        x0 = std::clamp(x0, 0, candidateCoverage.width() - 1);
-        x1 = std::clamp(x1, x0 + 1, candidateCoverage.width());
-        const int w = x1 - x0;
-        if (w < 2)
-            continue;
-        // banda proporcional en el recorte objetivo
-        const double ratio0 = static_cast<double>(x0) / candidateCoverage.width();
-        const double ratio1 = static_cast<double>(x1) / candidateCoverage.width();
-        const int tx0 = std::clamp(static_cast<int>(std::floor(ratio0 * targetCoverage.width())), 0, targetCoverage.width() - 1);
-        const int tx1 = std::clamp(static_cast<int>(std::ceil(ratio1 * targetCoverage.width())), tx0 + 1, targetCoverage.width());
-        if (tx1 - tx0 < 2)
-            continue;
-        QImage cStrip = candidateCoverage.copy(x0, 0, w, H);
-        QImage tStrip = targetCoverage.copy(tx0, 0, tx1 - tx0, H);
-        // igualar anchos para correlar forma de glifo
-        double s = shapeCorrelation(cStrip, tStrip, 2, true);
-        if (s < 0.0)
-            s = 0.0;
-        const double weight = static_cast<double>(w);
-        weighted += s * weight;
-        totalWeight += weight;
-    }
-    if (totalWeight <= 0.0)
-        return -1.0;
-    return weighted / totalWeight;
-}
-
 /// Correlación de Pearson entre dos mapas, probando desplazamientos
 /// horizontales pequeños.
 ///
 /// Vale 1 solo si la distribución de tinta coincide; una fuente con letras
 /// más anchas, más finas o con otra estructura baja. El lienzo común es el
-/// ancho mayor, así que una diferencia de proporción también penaliza. Con
-/// `matchWidth` las dos formas se recorren sobre un lienzo común igualando su
-/// ancho: un rótulo estirado o comprimido en el montaje se compara por la
-/// forma de sus letras y no por su proporción.
-double shapeCorrelation(const QImage &a, const QImage &b, int maxShift = -1,
-                        bool matchWidth = false)
+/// ancho mayor, así que una diferencia de proporción también penaliza.
+double shapeCorrelation(const QImage &a, const QImage &b, int maxShift = -1)
 {
     if (a.isNull() || b.isNull() || a.height() != b.height())
         return 0.0;
@@ -1212,21 +650,6 @@ double shapeCorrelation(const QImage &a, const QImage &b, int maxShift = -1,
     if (maxShift < 0)
         maxShift = std::clamp(std::max(a.width(), b.width()) / 64, 3, 8);
     const int verticalShift = std::min(2, height / 8);
-    const int canvasWidth = matchWidth ? std::max(a.width(), b.width()) : 0;
-    // Mapa de columna del lienzo común a cada forma: se calcula una vez y se
-    // reutiliza en todos los desplazamientos.
-    std::vector<int> mapA;
-    std::vector<int> mapB;
-    if (matchWidth) {
-        mapA.resize(static_cast<size_t>(canvasWidth));
-        mapB.resize(static_cast<size_t>(canvasWidth));
-        for (int x = 0; x < canvasWidth; ++x) {
-            mapA[x] = std::min(a.width() - 1,
-                static_cast<int>((static_cast<long long>(x) * a.width()) / canvasWidth));
-            mapB[x] = std::min(b.width() - 1,
-                static_cast<int>((static_cast<long long>(x) * b.width()) / canvasWidth));
-        }
-    }
     // La media y la desviación se calculan dentro del mismo solape que el
     // producto: antes se restaban medias de todo el lienzo a una suma que
     // solo cubría el solape, y la correlación salía negativa (0) aunque las
@@ -1246,18 +669,10 @@ double shapeCorrelation(const QImage &a, const QImage &b, int maxShift = -1,
                 const uchar *rowA = a.constScanLine(y);
                 const uchar *rowB = b.constScanLine(sourceY);
                 const int from = std::max(0, -shift);
-                const int to = matchWidth ? canvasWidth - std::max(0, shift)
-                                          : std::min(a.width(), b.width() - shift);
+                const int to = std::min(a.width(), b.width() - shift);
                 for (int x = from; x < to; ++x) {
-                    double valueA = 0.0;
-                    double valueB = 0.0;
-                    if (matchWidth) {
-                        valueA = rowA[mapA[x]];
-                        valueB = rowB[mapB[x + shift]];
-                    } else {
-                        valueA = rowA[x];
-                        valueB = rowB[x + shift];
-                    }
+                    const double valueA = rowA[x];
+                    const double valueB = rowB[x + shift];
                     sumA += valueA;
                     sumB += valueB;
                     squaresA += valueA * valueA;
@@ -1293,23 +708,13 @@ double shapeCorrelation(const QImage &a, const QImage &b, int maxShift = -1,
 /// La correlación mide dónde está la tinta; la proporción y la densidad
 /// separan letras que se solapan mucho pero no son la misma (una «m» contra
 /// «rn», una negrita contra una redonda).
-double compareShapes(const InkShape &a, const InkShape &b, bool relaxed = false)
+double compareShapes(const InkShape &a, const InkShape &b)
 {
     if (!a.valid || !b.valid)
         return 0.0;
-    // Un rótulo puede estar estirado o comprimido en el montaje (o salir de
-    // una página reescalada). Hasta un 35 % de diferencia de proporción se
-    // compara igualando el ancho: la forma de las letras sigue mandando y la
-    // proporción solo resta un poco. Más allá, la diferencia de proporción es
-    // prueba de que no es la misma fuente.
-    const double aspectLog = std::abs(std::log(a.aspect / b.aspect));
-    constexpr double kStretchLogTolerance = 0.301; // ln(1.35)
-    const bool stretchTolerant = aspectLog <= kStretchLogTolerance;
-    double correlation = shapeCorrelation(a.soft, b.soft, -1, stretchTolerant);
-    const double aspectAgreement = stretchTolerant
-        ? std::exp((relaxed ? -0.15 : -0.20) * aspectLog)
-        : std::exp((relaxed ? -0.6 : -0.8) * aspectLog);
-    const double densityAgreement = std::exp((relaxed ? -0.35 : -0.5) * std::abs(std::log(a.density / b.density)));
+    double correlation = shapeCorrelation(a.soft, b.soft);
+    const double aspectAgreement = std::exp(-0.8 * std::abs(std::log(a.aspect / b.aspect)));
+    const double densityAgreement = std::exp(-0.5 * std::abs(std::log(a.density / b.density)));
     if (correlation <= 0.0 && (a.coverage.width() <= 3 || b.coverage.width() <= 3)) {
         // Un trazo de 1-2 px normalizado no deja un mapa con el que correlacionar
         // (una barra vertical es una columna plana). Se compara como barra: la
@@ -1368,90 +773,6 @@ QVector<InkRun> inkRuns(const QImage &coverage, int minimumGap, int inkLevel = 1
         runs.append({start, lastInk});
     }
     return runs;
-}
-
-/// Divide un tramo de tinta conectado (sin huecos entre letras) en
-/// `targetCount` tramos. Primero intenta valles de densidad; si no hay
-/// suficientes, reparte por masa de tinta para que cada tramo tenga una
-/// cantidad parecida de tinta. Esto da segmentos útiles cuando las letras
-/// están unidas (script/brush).
-QVector<InkRun> splitConnectedRun(const QImage &coverage, const InkRun &run,
-                                  int targetCount, int inkLevel)
-{
-    QVector<InkRun> result;
-    if (targetCount <= 1 || run.end <= run.start) {
-        result.append(run);
-        return result;
-    }
-    const int width = coverage.width();
-    const int height = coverage.height();
-
-    QVector<int> density(width, 0);
-    long total = 0;
-    for (int x = run.start; x <= run.end && x < width; ++x) {
-        int c = 0;
-        for (int y = 0; y < height; ++y) {
-            if (coverage.constScanLine(y)[x] >= inkLevel)
-                ++c;
-        }
-        density[x] = c;
-        total += c;
-    }
-
-    const int span = run.end - run.start + 1;
-    const double avg = total > 0 ? double(total) / double(span) : 0.0;
-
-    QVector<int> splits;
-
-    // 1) Valles profundos reales (buen indicador de unión entre letras).
-    struct Valley { int x; int density; };
-    QVector<Valley> valleys;
-    for (int x = run.start + 2; x < run.end - 1 && x + 1 < width; ++x) {
-        if (density[x] <= density[x - 1] && density[x] <= density[x + 1]) {
-            valleys.append({x, density[x]});
-        }
-    }
-    std::sort(valleys.begin(), valleys.end(),
-              [](const Valley &a, const Valley &b) { return a.density < b.density; });
-
-    const int minSep = std::max(3, span / (targetCount * 2));
-    for (const Valley &v : valleys) {
-        if (static_cast<int>(splits.size()) >= targetCount - 1)
-            break;
-        if (v.density > avg * 0.55)
-            continue; // solo valles claros
-        bool ok = true;
-        for (int s : splits) {
-            if (std::abs(s - v.x) < minSep) { ok = false; break; }
-        }
-        if (ok)
-            splits.append(v.x);
-    }
-
-    // 2) Resto: reparto por ancho uniforme (mismo para objetivo y candidato).
-    // Esto mantiene la correspondencia posicional aunque no haya huecos.
-    if (static_cast<int>(splits.size()) < targetCount - 1) {
-        splits.clear();
-        for (int k = 1; k < targetCount; ++k)
-            splits.append(run.start + (span * k) / targetCount);
-    }
-    std::sort(splits.begin(), splits.end());
-
-    int cur = run.start;
-    for (int sp : splits) {
-        if (sp <= cur)
-            continue;
-        result.append({cur, sp - 1});
-        cur = sp;
-    }
-    if (cur <= run.end)
-        result.append({cur, run.end});
-
-    if (result.size() < 2) {
-        result.clear();
-        result.append(run);
-    }
-    return result;
 }
 
 /// Medidas globales de una muestra, no de cada trazo.
@@ -1543,10 +864,6 @@ struct TextShapes {
     InkShape line;
     QVector<InkShape> runs;
     TextStats stats;
-    /// Complejidad del contorno (píxeles de borde / carácter): proxy de
-    /// nodos de trazo, comparable entre recorte y candidato.
-    double contourNodes = 0.0;
-    bool splitFromConnected = false;
 };
 
 /// Caja real de tinta de un tramo: la base de cada letra solo se puede medir
@@ -1714,7 +1031,7 @@ QImage trimToDominantLine(const QImage &coverage)
 /// candidatas se miden enteros, porque podarles el alto cambiaría la forma que
 /// se compara y la nota dependería del recorte, no de la fuente.
 TextShapes analyzeCoverage(const QImage &coverage, int glyphHeight, bool trimLine = false,
-                           int inkLevel = 170, bool thinInk = false, int letterCount = 0)
+                           int inkLevel = 170, bool thinInk = false)
 {
     TextShapes shapes;
     const QImage lineCoverage = trimLine ? trimToDominantLine(coverage) : coverage;
@@ -1723,16 +1040,7 @@ TextShapes analyzeCoverage(const QImage &coverage, int glyphHeight, bool trimLin
         return shapes;
 
     QVector<QRect> boxes;
-    QVector<InkRun> runs = inkRuns(lineCoverage, 1, inkLevel);
-    // Texto conectado (un solo tramo de tinta, sin huecos entre letras): se
-    // divide por valles de densidad de tinta para obtener un tramo por letra,
-    // de modo que el comparador puntúe glifos individuales en lugar de la
-    // línea completa.
-    if (runs.size() == 1 && letterCount > 1) {
-        runs = splitConnectedRun(lineCoverage, runs.first(), letterCount, inkLevel);
-        shapes.splitFromConnected = runs.size() > 1;
-    }
-    for (const InkRun &run : runs)
+    for (const InkRun &run : inkRuns(lineCoverage, 1, inkLevel))
     {
         const QRect box = inkBox(lineCoverage, run.start, run.end);
         if (box.isEmpty())
@@ -1744,16 +1052,6 @@ TextShapes analyzeCoverage(const QImage &coverage, int glyphHeight, bool trimLin
         boxes.append(box);
     }
     shapes.stats = measureText(lineCoverage, boxes, shapes.runs);
-    shapes.contourNodes = boundaryComplexity(lineCoverage, std::max(1, letterCount));
-    // Rótulos con letras pegadas (un solo tramo de tinta) no tienen cajas de
-    // glifo con las que medir grosor e inclinación. Se miden sobre la línea
-    // completa: así el filtro de grosor puede separar una manuscrita fina de
-    // un rótulo de trazo grueso en lugar de dejar pasar cualquier estilo.
-    if (!shapes.stats.valid && shapes.line.valid) {
-        shapes.stats.weight = shapes.line.density;
-        shapes.stats.slant = slantFromCoverage(lineCoverage);
-        shapes.stats.valid = true;
-    }
     return shapes;
 }
 
@@ -1763,7 +1061,7 @@ TextShapes analyzeCoverage(const QImage &coverage, int glyphHeight, bool trimLin
 /// permite saltar trazos de cualquiera de los dos lados: así un punto unido a
 /// una letra o una letra partida no desplazan toda la comparación. La
 /// puntuación es la similitud media por trazo, penalizando los saltos.
-double alignRuns(const QVector<InkShape> &a, const QVector<InkShape> &b, bool relaxed = false)
+double alignRuns(const QVector<InkShape> &a, const QVector<InkShape> &b)
 {
     const int n = a.size();
     const int m = b.size();
@@ -1785,7 +1083,7 @@ double alignRuns(const QVector<InkShape> &a, const QVector<InkShape> &b, bool re
                 // trazo 3 junto al 12.
                 const double expected = static_cast<double>(j) * n / m;
                 if (std::abs(expected - i) < 4.0)
-                    best = table[i - 1][j - 1] + compareShapes(a.at(i - 1), b.at(j - 1), relaxed);
+                    best = table[i - 1][j - 1] + compareShapes(a.at(i - 1), b.at(j - 1));
             }
             if (i > 0)
                 best = std::max(best, table[i - 1][j] + kGapPenalty);
@@ -1979,14 +1277,8 @@ QImage rotateForVertical(const QImage &image)
 /// Rasteriza el texto con una fuente del sistema a una altura de tinta dada.
 /// En vertical dibuja la columna real (glifos upright apilados de arriba abajo)
 /// y la gira en el mismo sentido que el recorte.
-struct RenderedCandidate {
-    QImage image;
-    QVector<QRect> glyphBoxes; // cajas por carácter visible, en coordenadas de la imagen
-};
-
-RenderedCandidate renderCandidateWithGlyphs(const QString &family, const QString &style,
-                                            const QString &text, int inkHeight,
-                                            bool vertical = false)
+QImage renderCandidate(const QString &family, const QString &style, const QString &text,
+                       int inkHeight, bool vertical = false)
 {
     QFont font = QFontDatabase::font(family, style, 12);
     // Renderizar en grande y reducir después reduce el ruido del hinting: la
@@ -2042,9 +1334,7 @@ RenderedCandidate renderCandidateWithGlyphs(const QString &family, const QString
             top += advance;
         }
         painter.end();
-        RenderedCandidate rc;
-        rc.image = rotateForVertical(canvas);
-        return rc;
+        return rotateForVertical(canvas);
     }
 
     const double unit = QFontMetricsF(font).tightBoundingRect(text).height();
@@ -2064,27 +1354,7 @@ RenderedCandidate renderCandidateWithGlyphs(const QString &family, const QString
     painter.setPen(Qt::black);
     painter.drawText(QPointF(12.0 - bounds.left(), 14.0 - bounds.top()), text);
     painter.end();
-
-    RenderedCandidate rc;
-    rc.image = canvas;
-    // Cajas por carácter visible, usando el avance horizontal real de la
-    // fuente: guían la segmentación del recorte objetivo por glifo.
-    double x = 12.0 - bounds.left();
-    for (int i = 0; i < text.size(); ++i) {
-        const QChar ch = text.at(i);
-        if (ch.isSpace()) {
-            x += metrics.horizontalAdvance(QString(ch));
-            continue;
-        }
-        const QRectF b = metrics.tightBoundingRect(QString(ch));
-        const int bx = std::max(0, static_cast<int>(std::floor(x + b.left())));
-        const int by = std::max(0, static_cast<int>(std::floor(14.0 - bounds.top() + b.top())));
-        const int bw = std::max(1, static_cast<int>(std::ceil(b.width())));
-        const int bh = std::max(1, static_cast<int>(std::ceil(b.height())));
-        rc.glyphBoxes.append(QRect(bx, by, bw, bh));
-        x += metrics.horizontalAdvance(QString(ch));
-    }
-    return rc;
+    return canvas;
 }
 
 } // namespace
@@ -2223,7 +1493,6 @@ struct HitRecord {
     double aspect = 0.0;
     double weight = 0.0;
     double slant = 0.0;
-    double targetWeight = 0.0;
     bool statsValid = false;
     bool lettering = false;
     InkShape line;
@@ -2236,8 +1505,7 @@ QByteArray encodeHit(const HitRecord &record)
     out.setVersion(QDataStream::Qt_6_0);
     out << bool(record.ok) << double(record.score) << double(record.lineScore)
         << double(record.glyphScore) << double(record.aspect) << double(record.weight)
-        << double(record.slant) << bool(record.statsValid) << bool(record.lettering)
-        << double(record.targetWeight);
+        << double(record.slant) << bool(record.statsValid) << bool(record.lettering);
     writeShape(out, record.line);
     return qCompress(data, 1);
 }
@@ -2251,7 +1519,7 @@ bool decodeHit(const QByteArray &blob, HitRecord *record)
     in.setVersion(QDataStream::Qt_6_0);
     in >> record->ok >> record->score >> record->lineScore >> record->glyphScore
        >> record->aspect >> record->weight >> record->slant >> record->statsValid
-       >> record->lettering >> record->targetWeight;
+       >> record->lettering;
     if (in.status() != QDataStream::Ok)
         return false;
     return readShape(in, &record->line);
@@ -2370,7 +1638,7 @@ void FontMatcherPlugin::loadShapeCache()
     quint32 magic = 0;
     quint32 version = 0;
     in >> magic >> version;
-    if (magic != 0x45544654u || version != 29)
+    if (magic != 0x45544654u || version != 23)
         return;
     QByteArray folder;
     QByteArray families;
@@ -2408,7 +1676,7 @@ void FontMatcherPlugin::saveShapeCache() const
         return;
     QDataStream out(&file);
     out.setVersion(QDataStream::Qt_6_0);
-    out << quint32(0x45544654u) << quint32(29);
+    out << quint32(0x45544654u) << quint32(23);
     out << m_scanFolderSignature << m_scanFamiliesHash;
     out << quint32(m_shapesByKey.size());
     for (auto key = m_shapesByKey.constBegin(); key != m_shapesByKey.constEnd(); ++key) {
@@ -2494,7 +1762,7 @@ FontMatchResponse FontMatcherPlugin::match(const FontMatchRequest &request)
     whole.start();
     FontMatchResponse response;
 
-    const QString text = normalizeMatchText(request.text);
+    const QString text = request.text.trimmed();
     if (text.isEmpty()) {
         response.error = tr("Transcribe el texto del bloque para poder compararlo con las fuentes.");
         return response;
@@ -2503,34 +1771,11 @@ FontMatchResponse FontMatcherPlugin::match(const FontMatchRequest &request)
     const int letterCount = std::count_if(
         text.cbegin(), text.cend(), [](QChar character) { return !character.isSpace(); });
     const bool cjk = usesCjkScript(text);
-    const bool textHasSpaces = text.contains(QLatin1Char(' '));
     // Una columna vertical se gira igual que las candidatas para compararla
     // como un renglón horizontal.
     const QImage targetCrop = request.vertical ? rotateForVertical(request.crop) : request.crop;
-    // Rótulo con relleno blanco y contorno grueso sobre fondo de color: la
-    // escala de grises mezcla contorno y fondo y la forma comparada no es la
-    // de las letras. La máscara de tinta clara interior deja solo las letras.
-    QImage targetCoverage = coverageFromImage(targetCrop, letterCount);
-    bool usedLightFill = false;
-    QImage lightInk = et::detail::lightFillBinary(targetCrop, true);
-    if (!lightInk.isNull()) {
-        // Solo si la tinta clara ocupa una parte de verdad del recorte: en un
-        // texto negro sobre papel blanco esta máscara solo vería los huecos
-        // interiores de las letras (las contraformas de la O, la A...).
-        qint64 ink = 0;
-        for (int y = 0; y < lightInk.height(); ++y) {
-            const uchar *row = lightInk.constScanLine(y);
-            for (int x = 0; x < lightInk.width(); ++x)
-                ink += row[x] == 0 ? 1 : 0;
-        }
-        const qint64 total = static_cast<qint64>(lightInk.width()) * lightInk.height();
-        if (ink * 100 >= total * 12) {
-            lightInk.invertPixels(); // tinta blanca (255) sobre fondo negro (0)
-            targetCoverage = lightInk;
-            usedLightFill = true;
-        }
-    }
-    TextShapes target = analyzeCoverage(targetCoverage, kGlyphHeight, true, 170, cjk, letterCount);
+    const QImage targetCoverage = coverageFromImage(targetCrop, letterCount);
+    TextShapes target = analyzeCoverage(targetCoverage, kGlyphHeight, true, 170, cjk);
     if (qEnvironmentVariableIsSet("ET_FONT_DEBUG") && target.line.valid)
         fprintf(stdout, "OBJETIVO aspecto=%.3f densidad=%.3f alto=%d trazos=%d\n",
                 target.line.aspect, target.line.density, target.line.nativeHeight,
@@ -2546,71 +1791,9 @@ FontMatchResponse FontMatcherPlugin::match(const FontMatchRequest &request)
     const int targetLetters = std::count_if(
         text.cbegin(), text.cend(), [](QChar character) { return character.isLetter(); });
     if (targetLetters >= 6 && target.runs.size() < 3) {
-        const TextShapes tighter = analyzeCoverage(targetCoverage, kGlyphHeight, true, 225, cjk, letterCount);
+        const TextShapes tighter = analyzeCoverage(targetCoverage, kGlyphHeight, true, 225, cjk);
         if (tighter.line.valid && tighter.runs.size() > target.runs.size())
             target = tighter;
-    }
-    // Variante sin contorno: si el recorte trae las letras engordadas por un
-    // borde añadido con un editor, la tinta adelgazada recupera la forma de la
-    // fuente. Cada candidata se compara contra las dos versiones y se queda la
-    // mejor nota; el recorte original nunca se pierde.
-    QVector<TextShapes> targetVariants;
-    int lightFillHeight = 0;
-    targetVariants.append(target);
-    if (!usedLightFill && target.line.valid && target.line.nativeHeight >= 12) {
-        const int radius = std::clamp(qRound(target.line.nativeHeight / 24.0), 1, 3);
-        const QImage eroded = erodeInk(targetCoverage, radius);
-        // Umbral alto para separar letras que el contorno unió por un puente
-        // tenue; el núcleo de cada letra sigue por encima.
-        const TextShapes thinner = analyzeCoverage(eroded, kGlyphHeight, true, 225, cjk, letterCount);
-        if (thinner.line.valid)
-            targetVariants.append(thinner);
-    }
-    // Relleno de color dentro de un contorno oscuro: probar la máscara de
-    // saturación como variante. Se queda la mejor nota de todas las variantes
-    // para cada candidata, así que el recorte original nunca pierde.
-    if (!usedLightFill) {
-        const QImage filled = coloredFillCoverage(targetCrop);
-        if (!filled.isNull()) {
-            const TextShapes filledShapes =
-                analyzeCoverage(filled, kGlyphHeight, true, 170, cjk, letterCount);
-            if (qEnvironmentVariableIsSet("ET_FONT_DEBUG"))
-                fprintf(stdout, "RELLENO valido=%d trazos=%d\n", filledShapes.line.valid ? 1 : 0,
-                        static_cast<int>(filledShapes.runs.size()));
-            if (!qgetenv("ET_FONT_DUMP").isEmpty())
-                filled.save(QString::fromLocal8Bit(qgetenv("ET_FONT_DUMP"))
-                            + QStringLiteral("/target-fill.png"));
-            if (filledShapes.line.valid && filledShapes.runs.size() >= 2)
-                targetVariants.append(filledShapes);
-        } else if (qEnvironmentVariableIsSet("ET_FONT_DEBUG")) {
-            fprintf(stdout, "RELLENO descartado\n");
-        }
-    }
-    // Relleno claro interior con contorno oscuro: blanco apagado o crema según
-    // la viñeta. El umbral sale del propio recorte; si la máscara parece texto
-    // se prueba como una variante más y cada candidata se queda con su mejor
-    // nota, así que el recorte original nunca pierde.
-    if (!usedLightFill) {
-        int fillInk = 0;
-        const QImage lightFilled = lightFillCoverage(targetCrop, &fillInk);
-        if (qEnvironmentVariableIsSet("ET_FONT_DEBUG")) {
-            const TextShapes probe = lightFilled.isNull()
-                ? TextShapes()
-                : analyzeCoverage(lightFilled, kGlyphHeight, true, 170, cjk, letterCount);
-            fprintf(stdout, "RELLENO_CLARO tinta=%d%% valido=%d trazos=%d aspecto=%.2f\n", fillInk,
-                    probe.line.valid ? 1 : 0, static_cast<int>(probe.runs.size()), probe.line.aspect);
-        }
-        if (!lightFilled.isNull()) {
-            if (!qgetenv("ET_FONT_DUMP").isEmpty())
-                lightFilled.save(QString::fromLocal8Bit(qgetenv("ET_FONT_DUMP"))
-                                 + QStringLiteral("/target-lightfill.png"));
-            const TextShapes lightShapes =
-                analyzeCoverage(lightFilled, kGlyphHeight, true, 170, cjk, letterCount);
-            if (lightShapes.line.valid && lightShapes.runs.size() >= 3) {
-                targetVariants.append(lightShapes);
-                lightFillHeight = lightShapes.line.nativeHeight;
-            }
-        }
     }
 
     auto report = [&request](int step, int total) {
@@ -2706,12 +1889,6 @@ FontMatchResponse FontMatcherPlugin::match(const FontMatchRequest &request)
         for (size_t raw = begin; raw < end; ++raw) {
             const QString &family = families.at(static_cast<int>(raw));
             if (family.isEmpty() || isIconFamily(family) || isGenericFamily(family))
-                continue;
-            const bool isCatalog = m_catalogFamilies.contains(family);
-            const bool isOnline = m_extraFamilyNames.contains(family);
-            if (m_onlineOnly && !isOnline)
-                continue;
-            if (isCatalog && !m_catalogEnabled)
                 continue;
             std::vector<Entry> &out = perFamily[raw];
             int accepted = 0;
@@ -2864,12 +2041,7 @@ FontMatchResponse FontMatcherPlugin::match(const FontMatchRequest &request)
                   entries.end());
     std::sort(entries.begin(), entries.end(),
               [](const Entry &a, const Entry &b) { return a.ratioError < b.ratioError; });
-    int renderInkHeight = std::clamp(target.line.nativeHeight, 10, 96);
-    // El relleno claro mide la altura real de las letras sin el contorno: si
-    // esa variante es válida, las candidatas se rasterizan a esa altura para
-    // comparar el mismo cuerpo y la misma separación entre letras.
-    if (lightFillHeight > 0 && lightFillHeight < renderInkHeight)
-        renderInkHeight = std::clamp(lightFillHeight, 10, 96);
+    const int renderInkHeight = std::clamp(target.line.nativeHeight, 10, 96);
     if (entries.size() > static_cast<size_t>(kCandidateBudget))
         entries.resize(kCandidateBudget);
 
@@ -2889,8 +2061,6 @@ FontMatchResponse FontMatcherPlugin::match(const FontMatchRequest &request)
         double lineScore = 0.0;
         double glyphScore = -1.0;
         TextStats stats;
-        /// Grosor del objetivo de la variante que dio la mejor nota.
-        double targetWeight = 0.0;
         bool lettering = false;
     };
     std::vector<Hit> hits;
@@ -2934,164 +2104,10 @@ FontMatchResponse FontMatcherPlugin::match(const FontMatchRequest &request)
     struct Measured {
         bool ok = false;
         Hit hit;
-        double aspect = 0.0;
     };
     std::vector<Measured> measured(entries.size());
     std::atomic<bool> workerCancelled{false};
     const int total = static_cast<int>(entries.size());
-
-    // Resultado de comparar una candidata ya rasterizada con el objetivo y sus
-    // variantes (contorno, relleno de color...).
-    struct CandidateEval {
-        bool ok = false;
-        double score = -1.0;
-        double lineScore = 0.0;
-        double glyphScore = -1.0;
-        double referenceWeight = 0.0;
-        double aspect = 0.0;
-        TextShapes shapes;
-    };
-    // Rasterizar a la altura real del recorte: comparar una muestra nítida
-    // grande contra una copia ampliada de 21 px mide el desenfoque, no la
-    // tipografía.
-    const auto evaluateCandidate = [&](const Entry &entry,
-                                       const RenderedCandidate &renderedCand) {
-        CandidateEval result;
-        const QImage rendered = renderedCand.image;
-        if (rendered.isNull())
-            return result;
-        const QImage candidateCoverage = coverageFromImage(rendered, letterCount);
-        const TextShapes candidate = analyzeCoverage(candidateCoverage, kGlyphHeight,
-                                                    false, 170, cjk, letterCount);
-        if (!dumpDir.isEmpty() && probedFamily(entry.family)) {
-            candidateCoverage.save(dumpDir + QStringLiteral("/cand-%1-%2-coverage.png")
-                .arg(entry.family, entry.style));
-            candidate.line.coverage.save(dumpDir + QStringLiteral("/cand-%1-%2-line.png")
-                .arg(entry.family, entry.style));
-        }
-        if (!candidate.line.valid) {
-            if (probedFamily(entry.family))
-                fprintf(stdout, "POST %-22s %-14s sin linea\n",
-                        qPrintable(entry.family), qPrintable(entry.style));
-            return result;
-        }
-
-        // La letra manda: la forma de cada trazo, ya alineada en orden,
-        // es lo que distingue una tipografía de otra. La línea solo
-        // desempata, y se descarta si la proporción global difiere.
-        // La línea nunca se descarta: si la proporción global no coincide,
-        // eso es precisamente prueba de que la familia no es la misma. Al
-        // ignorarla, una forma de trazos parecida puntuaba como fiable
-        // aunque la línea entera fuera distinta.
-        double score = -1.0;
-        double lineScore = 0.0;
-        double glyphScore = -1.0;
-        double referenceWeight = target.stats.weight;
-        const double gScore = glyphGuidedScore(targetCoverage, candidateCoverage,
-                                                renderedCand.glyphBoxes, rendered.size());
-        double nScore = -1.0;
-        if (target.contourNodes > 0.0 && candidate.contourNodes > 0.0) {
-            const double ratio = target.contourNodes / candidate.contourNodes;
-            nScore = std::exp(-0.5 * std::abs(std::log(ratio)));
-        }
-        for (int variantIndex = 0; variantIndex < targetVariants.size(); ++variantIndex) {
-            const TextShapes &variant = targetVariants.at(variantIndex);
-            const bool relaxed = variant.splitFromConnected;
-            const double variantLine = compareShapes(variant.line, candidate.line, relaxed);
-            const double variantGlyphs = alignRuns(variant.runs, candidate.runs, relaxed);
-            double lineWeight = 0.15;
-            // Con rótulos cortos (onomatopeyas, títulos de dos o tres
-            // letras) hay muy pocos glifos y a veces se tocan: la forma de
-            // la línea completa lleva más información que la media de dos
-            // o tres trazos.
-            if (targetLetters < 12)
-                lineWeight = target.line.nativeHeight < 28 ? 0.60 : 0.45;
-            // En CJK la forma de cada glifo manda: el espaciado entre
-            // ideogramas cambia con el cuerpo y con el recorte, así que la
-            // línea completa solo desempata. Si el alineamiento por glifos
-            // es flojo (trazos partidos, texto pequeño) pero la línea
-            // completa coincide con claridad, la línea pesa más.
-            if (cjk) {
-                lineWeight = targetLetters < 12 ? 0.25 : 0.15;
-                if (variantGlyphs >= 0.80)
-                    lineWeight = targetLetters < 12 ? 0.15 : 0.10;
-                else if (variantLine >= 0.85)
-                    lineWeight = targetLetters < 12 ? 0.70 : 0.50;
-            }
-            // Si el contorno unió letras, el alineamiento por glifos no
-            // puede corresponder (el recorte tiene menos tramos que el
-            // texto). Ahí manda la forma de la línea completa, que sí
-            // conserva la secuencia de letras.
-            const bool mergedRuns = variant.runs.size() * 2 < candidate.runs.size()
-                && variantGlyphs < 0.40;
-            double variantScore = mergedRuns || variantGlyphs < 0.0
-                ? variantLine
-                : (1.0 - lineWeight) * variantGlyphs + lineWeight * variantLine;
-            // Puntuación guiada por glifo (posiciones reales del candidato):
-            // mezcla ligera para no dominar; útil cuando los trazos están conectados.
-            if (gScore >= 0.0) {
-                const double mix = (targetLetters < 12 ? 0.25 : 0.20);
-                variantScore = (1.0 - mix) * variantScore + mix * gScore;
-            }
-            if (nScore >= 0.0 && !cjk) {
-                variantScore = 0.92 * variantScore + 0.08 * nScore;
-            }
-            if (probedFamily(entry.family))
-                fprintf(stdout,
-                        "VAR %-22s %-14s #%d line=%.3f glyphs=%.3f score=%.3f asp=%.2f/%.2f den=%.2f/%.2f h=%d/%d runs=%d/%d\n",
-                        qPrintable(entry.family), qPrintable(entry.style), variantIndex,
-                        variantLine, variantGlyphs, variantScore, variant.line.aspect,
-                        candidate.line.aspect, variant.line.density, candidate.line.density,
-                        variant.line.nativeHeight, candidate.line.nativeHeight,
-                        static_cast<int>(variant.runs.size()),
-                        static_cast<int>(candidate.runs.size()));
-            if (variantScore > score) {
-                score = variantScore;
-                lineScore = variantLine;
-                glyphScore = variantGlyphs;
-                referenceWeight = variant.stats.weight;
-            }
-        }
-
-        result.ok = true;
-        result.score = score;
-        result.lineScore = lineScore;
-        result.glyphScore = glyphScore;
-        result.referenceWeight = referenceWeight;
-        result.aspect = candidate.line.aspect;
-        result.shapes = candidate;
-        return result;
-    };
-    const auto recordFor = [&](const Entry &entry, const CandidateEval &best) {
-        HitRecord record;
-        record.ok = true;
-        record.score = best.score;
-        record.lineScore = best.lineScore;
-        record.glyphScore = best.glyphScore;
-        record.aspect = best.aspect;
-        record.weight = best.shapes.stats.weight;
-        record.slant = best.shapes.stats.slant;
-        record.statsValid = best.shapes.stats.valid;
-        record.lettering = entry.nodesPerChar >= classThreshold;
-        record.targetWeight = best.referenceWeight;
-        record.line = best.shapes.line;
-        return record;
-    };
-    const auto hitFor = [](const Entry &entry, const HitRecord &record) {
-        Hit hit;
-        hit.family = entry.family;
-        hit.style = entry.style;
-        hit.line = record.line;
-        hit.score = record.score;
-        hit.lineScore = record.lineScore;
-        hit.glyphScore = record.glyphScore;
-        hit.stats.slant = record.slant;
-        hit.stats.weight = record.weight;
-        hit.stats.valid = record.statsValid;
-        hit.targetWeight = record.targetWeight;
-        hit.lettering = record.lettering;
-        return hit;
-    };
     // En paralelo: cada estilo se rasteriza y se compara sin tocar a los demás.
     // Cada hilo escribe su propio hueco y los resultados se unen en el mismo
     // orden, así que el ranking no cambia respecto a un solo hilo.
@@ -3115,12 +2131,71 @@ FontMatchResponse FontMatcherPlugin::match(const FontMatchRequest &request)
             HitRecord record;
             const QByteArray known = cachedHits.value(styleKey);
             if (known.isEmpty() || !decodeHit(known, &record)) {
-                const CandidateEval best = evaluateCandidate(
-                    entry, renderCandidateWithGlyphs(entry.family, entry.style, text,
-                                                     renderInkHeight, request.vertical));
-                if (!best.ok)
+                // Rasterizar a la altura real del recorte: comparar una muestra
+                // nítida grande contra una copia ampliada de 21 px mide el
+                // desenfoque, no la tipografía.
+                const QImage rendered = renderCandidate(entry.family, entry.style, text,
+                                                        renderInkHeight, request.vertical);
+                if (rendered.isNull())
                     continue;
-                record = recordFor(entry, best);
+                const QImage candidateCoverage = coverageFromImage(rendered, letterCount);
+                const TextShapes candidate = analyzeCoverage(candidateCoverage, kGlyphHeight,
+                                                            false, 170, cjk);
+                if (!dumpDir.isEmpty() && probedFamily(entry.family)) {
+                    candidateCoverage.save(dumpDir + QStringLiteral("/cand-%1-%2-coverage.png")
+                        .arg(entry.family, entry.style));
+                    candidate.line.coverage.save(dumpDir + QStringLiteral("/cand-%1-%2-line.png")
+                        .arg(entry.family, entry.style));
+                }
+                if (!candidate.line.valid) {
+                    if (probedFamily(entry.family))
+                        fprintf(stdout, "POST %-22s %-14s sin linea\n",
+                                qPrintable(entry.family), qPrintable(entry.style));
+                    continue;
+                }
+
+                const double lineScore = compareShapes(target.line, candidate.line);
+                const double glyphScore = alignRuns(target.runs, candidate.runs);
+                // La letra manda: la forma de cada trazo, ya alineada en orden,
+                // es lo que distingue una tipografía de otra. La línea solo
+                // desempata, y se descarta si la proporción global difiere.
+                // La línea nunca se descarta: si la proporción global no coincide,
+                // eso es precisamente prueba de que la familia no es la misma. Al
+                // ignorarla, una forma de trazos parecida puntuaba como fiable
+                // aunque la línea entera fuera distinta.
+                double lineWeight = 0.15;
+                // Con rótulos cortos (onomatopeyas, títulos de dos o tres
+                // letras) hay muy pocos glifos y a veces se tocan: la forma de
+                // la línea completa lleva más información que la media de dos
+                // o tres trazos.
+                if (lineWeight > 0.0 && targetLetters < 12)
+                    lineWeight = target.line.nativeHeight < 28 ? 0.60 : 0.45;
+                // En CJK la forma de cada glifo manda: el espaciado entre
+                // ideogramas cambia con el cuerpo y con el recorte, así que la
+                // línea completa solo desempata. Si el alineamiento por glifos
+                // es flojo (trazos partidos, texto pequeño) pero la línea
+                // completa coincide con claridad, la línea pesa más.
+                if (cjk) {
+                    lineWeight = targetLetters < 12 ? 0.25 : 0.15;
+                    if (glyphScore >= 0.80)
+                        lineWeight = targetLetters < 12 ? 0.15 : 0.10;
+                    else if (lineScore >= 0.85)
+                        lineWeight = targetLetters < 12 ? 0.70 : 0.50;
+                }
+                const double score = glyphScore >= 0.0
+                    ? (1.0 - lineWeight) * glyphScore + lineWeight * lineScore
+                    : lineScore;
+
+                record.ok = true;
+                record.score = score;
+                record.lineScore = lineScore;
+                record.glyphScore = glyphScore;
+                record.aspect = candidate.line.aspect;
+                record.weight = candidate.stats.weight;
+                record.slant = candidate.stats.slant;
+                record.statsValid = candidate.stats.valid;
+                record.lettering = entry.nodesPerChar >= classThreshold;
+                record.line = candidate.line;
                 freshHits[raw] = encodeHit(record);
             }
 
@@ -3134,61 +2209,17 @@ FontMatchResponse FontMatcherPlugin::match(const FontMatchRequest &request)
                         record.slant, entry.nodesPerChar, classThreshold,
                         record.lettering ? 1 : 0);
 
-            measured[index].hit = hitFor(entry, record);
-            measured[index].aspect = record.aspect;
+            TextStats stats;
+            stats.slant = record.slant;
+            stats.weight = record.weight;
+            stats.valid = record.statsValid;
+            measured[index].hit = {entry.family, entry.style, record.line, record.score,
+                                   record.lineScore, record.glyphScore, stats, record.lettering};
             measured[index].ok = true;
-        }
+            }
     });
     if (workerCancelled.load())
         return cancelledResponse();
-
-    // Espacios: si el texto lleva espacios, se evalúan también las mejores
-    // candidatas con los espacios suprimidos (palabras pegadas) y se toma la
-    // mejor nota. Una línea con los espacios correctos no puede puntuar por
-    // debajo de la misma línea sin espacios; el espacio solo puede sumar. Se
-    // hace tras el bucle y solo sobre las candidatas mejor situadas (las que
-    // pueden cambiar el primer puesto), para no duplicar el trabajo de todo el
-    // catálogo.
-    if (textHasSpaces && !request.vertical && !cjk) {
-        constexpr int kSpaceRetry = 48;
-        std::vector<int> retry;
-        for (size_t i = 0; i < measured.size(); ++i) {
-            if (measured[i].ok)
-                retry.push_back(static_cast<int>(i));
-        }
-        std::sort(retry.begin(), retry.end(), [&](int a, int b) {
-            return measured[a].hit.score > measured[b].hit.score;
-        });
-        if (retry.size() > static_cast<size_t>(kSpaceRetry))
-            retry.resize(static_cast<size_t>(kSpaceRetry));
-        QString joinedText = text;
-        joinedText.remove(QLatin1Char(' '));
-        parallelFor(retry.size(), [&](size_t begin, size_t end) {
-            for (size_t r = begin; r < end; ++r) {
-                const int index = retry.at(r);
-                const Entry &entry = entries.at(index);
-                // El texto pegado puede ser más estrecho que el recorte (si el
-                // OCR partió palabras: "FI N ISH ED") o más ancho (si sobra un
-                // espacio): se prueba en los dos sentidos y solo suma si mejora.
-                const CandidateEval tight = evaluateCandidate(
-                    entry, renderCandidateWithGlyphs(entry.family, entry.style, joinedText,
-                                                     renderInkHeight, request.vertical));
-                if (probedFamily(entry.family))
-                    fprintf(stdout, "VARSP %-22s %-14s normal=%.3f pegada=%.3f asp=%.2f/%.2f\n",
-                            qPrintable(entry.family), qPrintable(entry.style),
-                            measured[index].hit.score, tight.score, measured[index].aspect,
-                            tight.aspect);
-                if (!tight.ok || tight.score <= measured[index].hit.score)
-                    continue;
-                HitRecord record = recordFor(entry, tight);
-                freshHits[index] = encodeHit(record);
-                measured[index].hit = hitFor(entry, record);
-                measured[index].aspect = record.aspect;
-            }
-        });
-        if (workerCancelled.load())
-            return cancelledResponse();
-    }
     if (useCache) {
         QHash<QString, QByteArray> &records = m_shapesByKey[shapesKey];
         for (size_t index = 0; index < freshHits.size(); ++index) {
@@ -3246,11 +2277,9 @@ FontMatchResponse FontMatcherPlugin::match(const FontMatchRequest &request)
             && std::abs(hit.stats.slant - target.stats.slant) <= kSlantTolerance;
     };
     const auto weightFits = [&](const Hit &hit) {
-        const double referenceWeight = hit.targetWeight > 0.0 ? hit.targetWeight
-                                                              : target.stats.weight;
-        if (!hit.stats.valid || !target.stats.valid || referenceWeight <= 0.0)
+        if (!hit.stats.valid || !target.stats.valid || target.stats.weight <= 0.0)
             return true;
-        const double ratio = hit.stats.weight / referenceWeight;
+        const double ratio = hit.stats.weight / target.stats.weight;
         return ratio >= kWeightRatioLow && ratio <= kWeightRatioHigh;
     };
     const auto widthFits = [&](const Hit &hit) {
@@ -3281,7 +2310,7 @@ FontMatchResponse FontMatcherPlugin::match(const FontMatchRequest &request)
     // por unas centésimas a la manuscrita correcta; ahí se sigue prefiriendo
     // la clase de rotulación salvo que la coincidencia sea inequívoca.
     const bool confident = cjk
-        || (hits.front().score >= 0.75
+        || (hits.front().score >= kReliableScore
             && (hits.front().lettering || target.line.nativeHeight >= 28
                 || hits.front().score >= 0.86));
 
@@ -3480,16 +2509,12 @@ FontMatchResponse FontMatcherPlugin::match(const FontMatchRequest &request)
                     return QString();
                 };
                 const QString daSlug = lookup(daFontSlugs);
-                const QString daFullSlug = lookup(daFontFullSlugs);
                 const QString fsSlug = lookup(fontSourceSlugs);
                 const QString fshSlug = lookup(fontShareSlugs);
                 const QString oflSlug = lookup(openFontLibrarySlugs);
                 const QString fpSlug = lookup(fontPicnicSlugs);
                 const QString vvSlug = lookup(velvetyneSlugs);
                 const QString clSlug = lookup(collletttivoSlugs);
-                const QString memeSlug = lookup(fontMemeSlugs);
-                const QString fdlSlug = lookup(fontDownloadSlugs);
-                const QString fgSlug = lookup(fontGetSlugs);
                 QString sqSlug;
                 for (const QString &sqName : squirrelFamilies) {
                     if (norm(sqName) == key) {
@@ -3497,19 +2522,9 @@ FontMatchResponse FontMatcherPlugin::match(const FontMatchRequest &request)
                         break;
                     }
                 }
-                if (!daSlug.isEmpty() || !daFullSlug.isEmpty()) {
-                    const QString slug = daSlug.isEmpty() ? daFullSlug : daSlug;
-                    candidate.sourceUrl = QStringLiteral("https://www.dafont.com/%1.font").arg(slug);
+                if (!daSlug.isEmpty()) {
+                    candidate.sourceUrl = QStringLiteral("https://www.dafont.com/%1.font").arg(daSlug);
                     candidate.licenseNote = tr("DaFont: licencia por fuente, muchas solo para uso personal. NO es apta para uso comercial sin permiso del autor: revisa la ficha.");
-                } else if (!memeSlug.isEmpty()) {
-                    candidate.sourceUrl = QStringLiteral("https://fontmeme.com/fonts/%1-font/").arg(memeSlug);
-                    candidate.licenseNote = tr("FontMeme: licencia por fuente. Revisa la ficha antes de uso comercial.");
-                } else if (!fdlSlug.isEmpty()) {
-                    candidate.sourceUrl = QStringLiteral("https://font.download/font/%1").arg(fdlSlug);
-                    candidate.licenseNote = tr("Font.Download: licencia por fuente. Revisa la ficha antes de uso comercial.");
-                } else if (!fgSlug.isEmpty()) {
-                    candidate.sourceUrl = QStringLiteral("https://www.fontget.com/font/%1/").arg(fgSlug);
-                    candidate.licenseNote = tr("FontGet: licencia por fuente. Revisa la ficha antes de uso comercial.");
                 } else if (!sqSlug.isEmpty()) {
                     candidate.sourceUrl = QStringLiteral("https://www.fontsquirrel.com/fonts/%1").arg(sqSlug);
                     candidate.licenseNote = tr("Font Squirrel: verificado para uso comercial. Revisa la licencia de la ficha.");
@@ -3533,7 +2548,7 @@ FontMatchResponse FontMatcherPlugin::match(const FontMatchRequest &request)
                     candidate.licenseNote = tr("Collletttivo: SIL Open Font License 1.1. Uso comercial permitido.");
                 } else {
                     candidate.sourceUrl = QString();
-                    candidate.licenseNote = tr("Fuente en línea: revisa la licencia de la ficha antes de uso comercial.");
+                    candidate.licenseNote = tr("Descarga en línea (Google/Fontsource/Fontshare/Open Font Library/FontPicnic/Velvetyne/Collletttivo/DaFont/Font Squirrel): revisa la licencia de la ficha antes de uso comercial.");
                 }
             }
         } else {
@@ -3542,7 +2557,7 @@ FontMatchResponse FontMatcherPlugin::match(const FontMatchRequest &request)
         }
         if (!dumpDir.isEmpty()) {
             // Muestra legible de las elegidas para comparar el conjunto a ojo.
-            renderCandidateWithGlyphs(hit.family, hit.style, text, 48, request.vertical).image
+            renderCandidate(hit.family, hit.style, text, 48, request.vertical)
                 .save(dumpDir + QStringLiteral("/top-%1.png")
                           .arg(returned + 1, 2, 10, QLatin1Char('0')));
         }
@@ -3551,22 +2566,6 @@ FontMatchResponse FontMatcherPlugin::match(const FontMatchRequest &request)
     }
 
     response.ok = true;
-    // Si el OCR partió palabras ("FI N ISH ED"), se repite la comparación con
-    // el texto unido ("FINISHED") y se queda la mejor: la variante de espacios
-    // solo llega a las primeras candidatas del texto partido y no encuentra la
-    // fuente si esa lectura la dejó fuera de la cabeza.
-    if (!request.vertical && !cjk && looksLikeSplitOcrText(text)) {
-        FontMatchRequest joined = request;
-        joined.text = text;
-        joined.text.remove(QLatin1Char(' '));
-        const FontMatchResponse joinedResponse = match(joined);
-        const double ownScore = response.candidates.isEmpty()
-                                    ? -1.0
-                                    : response.candidates.first().score;
-        if (joinedResponse.ok && !joinedResponse.candidates.isEmpty()
-            && joinedResponse.candidates.first().score > ownScore)
-            response = joinedResponse;
-    }
     return response;
 }
 

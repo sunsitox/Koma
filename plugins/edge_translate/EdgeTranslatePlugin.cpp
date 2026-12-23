@@ -1,7 +1,6 @@
 #include "EdgeTranslatePlugin.h"
 
 #include "../common/FreeTranslateHttp.h"
-#include "../common/SceneContext.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -61,11 +60,7 @@ TranslationResponse EdgeTranslatePlugin::translate(const TranslationRequest &req
     const bool automatic = request.sourceLanguage.isEmpty()
                            || request.sourceLanguage == QLatin1String("auto");
 
-    // La escena se manda como un solo texto con saltos de línea: el motor la
-    // traduce entera, con su contexto, y devuelve una línea por frase. Las
-    // frases anteriores de la escena van delante y se descartan al leer.
-    const auto translateChunk = [&](const QStringList &texts, const QStringList &contextLines,
-                                    QStringList *out, QString *error) {
+    const auto translateChunk = [&](const QStringList &texts, QStringList *out, QString *error) {
         QUrl url = base;
         QUrlQuery query;
         // Origen vacío: el servicio detecta el idioma solo.
@@ -75,10 +70,9 @@ TranslationResponse EdgeTranslatePlugin::translate(const TranslationRequest &req
         query.addQueryItem(QStringLiteral("isEnterpriseClient"), QStringLiteral("false"));
         url.setQuery(query);
 
-        const QStringList units = freetranslate::sentenceTexts(texts);
-        const QString combined =
-            freetranslate::withContext(contextLines, freetranslate::joinTexts(units));
-        const QJsonArray batch{combined};
+        QJsonArray batch;
+        for (const QString &text : texts)
+            batch.append(text);
         const QByteArray body = QJsonDocument(batch).toJson(QJsonDocument::Compact);
 
         int status = 0;
@@ -87,54 +81,27 @@ TranslationResponse EdgeTranslatePlugin::translate(const TranslationRequest &req
             {{QByteArrayLiteral("Content-Type"), QByteArrayLiteral("application/json")}},
             kTimeoutMs, &status);
         const QJsonArray root = QJsonDocument::fromJson(data).array();
-        if (data.isEmpty() || root.size() != 1) {
-            *error = tr("Microsoft no respondió o devolvió %1 bloques para 1 texto.")
-                         .arg(root.size());
+        if (data.isEmpty() || root.size() != texts.size()) {
+            *error = tr("Microsoft no respondió o devolvió %1 bloques para %2 frases.")
+                         .arg(root.size())
+                         .arg(texts.size());
             if (data.isEmpty())
                 *error = tr("Microsoft no respondió (HTTP %1).").arg(status);
             return false;
         }
-        const QJsonArray translations =
-            root.at(0).toObject().value(QStringLiteral("translations")).toArray();
-        if (translations.isEmpty()) {
-            *error = tr("Respuesta inesperada de Microsoft: %1")
-                         .arg(freetranslate::bodySummary(data));
-            return false;
-        }
-        QStringList unitLines;
-        if (!freetranslate::splitTranslatedLines(
-                translations.first().toObject().value(QStringLiteral("text")).toString(),
-                contextLines.size(), units.size(), &unitLines)
-            || !freetranslate::distributeSceneLines(unitLines, texts, out)) {
-            *error = tr("Microsoft no devolvió una línea por frase.");
-            return false;
+        for (const QJsonValue &item : root) {
+            const QJsonArray translations = item.toObject().value(QStringLiteral("translations")).toArray();
+            if (translations.isEmpty()) {
+                *error = tr("Respuesta inesperada de Microsoft: %1")
+                             .arg(freetranslate::bodySummary(data));
+                return false;
+            }
+            out->append(translations.first().toObject().value(QStringLiteral("text")).toString());
         }
         return true;
     };
-    const auto translateWithContext = [&](const QStringList &texts,
-                                          const QStringList &contextLines, QStringList *out,
-                                          QString *error) {
-        if (translateChunk(texts, contextLines, out, error))
-            return true;
-        // Si el texto con contexto descoloca la respuesta, se reintenta sin él.
-        if (!contextLines.isEmpty() && translateChunk(texts, {}, out, error))
-            return true;
-        // Último recurso: una frase por petición.
-        if (texts.size() > 1) {
-            out->clear();
-            for (const QString &text : texts) {
-                QStringList one;
-                if (!translateChunk({text}, {}, &one, error))
-                    return false;
-                out->append(one.first());
-            }
-            return true;
-        }
-        return false;
-    };
 
     int completed = 0;
-    QStringList sent;
     for (int start = 0; start < request.items.size(); start += kBatchItems) {
         if (!report(completed, request.items.size())) {
             response.cancelled = true;
@@ -146,10 +113,9 @@ TranslationResponse EdgeTranslatePlugin::translate(const TranslationRequest &req
         for (int i = start; i < end; ++i)
             texts.append(request.items.at(i).second);
 
-        const QStringList contextLines = freetranslate::sceneContext(request, sent);
         QStringList translated;
         QString error;
-        if (!translateWithContext(texts, contextLines, &translated, &error)) {
+        if (!translateChunk(texts, &translated, &error)) {
             response.error = error;
             return response;
         }
@@ -160,7 +126,6 @@ TranslationResponse EdgeTranslatePlugin::translate(const TranslationRequest &req
         }
         for (int i = 0; i < texts.size(); ++i)
             response.translations.insert(request.items.at(start + i).first, translated.at(i));
-        sent.append(texts);
         completed = end;
     }
 

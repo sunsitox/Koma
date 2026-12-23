@@ -8,7 +8,6 @@ class QCheckBox;
 class QComboBox;
 class QLabel;
 class QLineEdit;
-class QSpinBox;
 namespace et { class ITranslationProvider; }
 
 /// Una opción de un desplegable: identificador estable y nombre visible.
@@ -64,8 +63,6 @@ public:
     QStringList fontDirectories() const;
     /// Claves de los sitios de fuentes activos; vacío significa «ninguno».
     QStringList fontProviders() const;
-    /// Cuántos resultados del comparador se muestran (5 de fábrica, hasta 20).
-    int fontResultLimit() const;
     /// Idioma de la interfaz: "en" (predeterminado) o "es".
     QString uiLanguage() const;
 
@@ -79,7 +76,6 @@ private:
     QLineEdit *m_endpoint = nullptr;
     QLineEdit *m_apiKey = nullptr;
     QLineEdit *m_fontFolder = nullptr;
-    QSpinBox *m_fontResultLimit = nullptr;
     QComboBox *m_language = nullptr;
     QComboBox *m_translationProvider = nullptr;
     QComboBox *m_ocrProvider = nullptr;

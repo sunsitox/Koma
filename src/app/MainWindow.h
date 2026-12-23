@@ -16,7 +16,6 @@ class QListWidget;
 class QProgressBar;
 class QPushButton;
 class QScrollArea;
-class QSpinBox;
 class QTextEdit;
 class QVBoxLayout;
 class QWidget;
@@ -103,8 +102,6 @@ private slots:
     void moveBlockUp();
     void moveBlockDown();
     void toggleReviewed();
-    void newSceneForSelectedBlock();
-    void onBlockSceneChanged(int scene);
     void showSettings();
     /// Guarda y usa los valores del diálogo. Lo comparten Aplicar y Aceptar.
     void applySettings(const SettingsDialog &dialog);
@@ -194,7 +191,6 @@ private:
     QTextEdit *m_translationEdit = nullptr;
     QLabel *m_coordsLabel = nullptr;
     QDoubleSpinBox *m_angleSpin = nullptr;
-    QSpinBox *m_sceneSpin = nullptr;
     QAction *m_fontsDockAction = nullptr;
     QLabel *m_fontsLabel = nullptr;
     QScrollArea *m_fontScroll = nullptr;
@@ -222,7 +218,6 @@ private:
     QAction *m_moveUpAction = nullptr;
     QAction *m_moveDownAction = nullptr;
     QAction *m_reviewAction = nullptr;
-    QAction *m_newSceneAction = nullptr;
 
     /// Texto de cada bloque en el momento de solicitar la traducción; sirve
     /// para descartar respuestas que llegan después de una corrección.

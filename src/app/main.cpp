@@ -32,10 +32,6 @@
 #include <QMessageBox>
 #include <QDialogButtonBox>
 #include <QComboBox>
-#include <QCheckBox>
-#include <QDirIterator>
-#include <QScrollArea>
-#include <QScrollBar>
 #include <QTimer>
 #include <QTextEdit>
 #include <QAction>
@@ -579,26 +575,7 @@ int runFontBench(const QStringList &paths, const QString &language)
     int ident60 = 0;
     int ident70 = 0;
     double identSum = 0.0;
-    // Cada ruta puede ser una imagen o una carpeta: de una carpeta se toman
-    // todas las imágenes, también las de sus subcarpetas.
-    QStringList files;
-    for (const QString &rawPath : paths) {
-        const QFileInfo info(rawPath);
-        if (info.isDir()) {
-            QStringList found;
-            QDirIterator it(rawPath,
-                            {QStringLiteral("*.png"), QStringLiteral("*.jpg"),
-                             QStringLiteral("*.jpeg"), QStringLiteral("*.webp")},
-                            QDir::Files, QDirIterator::Subdirectories);
-            while (it.hasNext())
-                found << it.next();
-            found.sort(Qt::CaseInsensitive);
-            files += found;
-        } else {
-            files << rawPath;
-        }
-    }
-    for (const QString &path : files) {
+    for (const QString &path : paths) {
         const QImage image = et::loadImageFile(path);
         if (image.isNull()) {
             out << "FALTA IMAGEN: " << path << Qt::endl;
@@ -1375,162 +1352,6 @@ int shootFontList(const QString &imagePath, int blockIndex, const QString &outPa
 
 /// Dibuja el diálogo de ajustes tal cual lo ve el usuario y lo guarda.
 /// `tab` elige la pestaña: 0 General, 1 Tipografías.
-/// Comprueba en la UI real (Ajustes → Tipografías) que FontSpace aparece en la
-/// lista de sitios, se puede marcar/desmarcar y que el estado persiste al
-/// pulsar Aceptar (el mismo camino que usa el usuario). Deja capturas del
-/// diálogo desplazado hasta FontSpace. Uso: --font-provider-check <carpeta>.
-int runFontProviderCheck(const QString &outDir)
-{
-    QTextStream out(stdout);
-    QDir().mkpath(outDir);
-    MainWindow window;
-    window.show();
-    QCoreApplication::processEvents();
-
-    const QStringList original = et::enabledFontProviders();
-    const bool originalChecked = original.contains(QStringLiteral("fontspace"));
-    out << "FONTSPACE_UI_INICIAL: activo=" << (originalChecked ? 1 : 0) << " total="
-        << original.size() << Qt::endl;
-
-    struct Probe {
-        QString tabInfo = QStringLiteral("(sin pestanas)");
-        bool found = false;
-        bool visible = false;
-        bool enabled = false;
-        bool checkable = false;
-        bool before = false;
-        bool after = false;
-        QString text;
-        QString state = QStringLiteral("FALLO");
-    };
-    const auto openDialog = [&](bool toggle, const QString &shotName) {
-        Probe probe;
-        QTimer::singleShot(350, [&]() {
-            QWidget *dialog = QApplication::activeModalWidget();
-            if (!dialog) {
-                probe.state = QStringLiteral("SIN_DIALOGO");
-                return;
-            }
-            QScrollArea *area = nullptr;
-            if (auto *tabs = dialog->findChild<QTabWidget *>()) {
-                // La pestaña se busca por título: cada build puede ordenar las
-                // pestañas de Ajustes de forma distinta.
-                for (int t = 0; t < tabs->count(); ++t) {
-                    const QString title = tabs->tabText(t).toLower();
-                    if (title.contains(QStringLiteral("tipograf"))
-                        || title.contains(QStringLiteral("typograph"))) {
-                        tabs->setCurrentIndex(t); // Ajustes → Tipografías
-                        break;
-                    }
-                }
-                QCoreApplication::processEvents();
-                area = qobject_cast<QScrollArea *>(tabs->currentWidget());
-                probe.tabInfo = QStringLiteral("pestana=%1/%2 titulo=\"%3\"")
-                                    .arg(tabs->currentIndex() + 1)
-                                    .arg(tabs->count())
-                                    .arg(tabs->tabText(tabs->currentIndex()));
-            }
-            if (!area)
-                area = dialog->findChild<QScrollArea *>();
-            QCheckBox *target = nullptr;
-            for (QCheckBox *check : dialog->findChildren<QCheckBox *>()) {
-                if (check->property("providerId").toString() == QLatin1String("fontspace")) {
-                    target = check;
-                    break;
-                }
-            }
-            if (area && target) {
-                area->ensureWidgetVisible(target);
-                area->verticalScrollBar()->setValue(area->verticalScrollBar()->maximum());
-                QCoreApplication::processEvents();
-            }
-            auto *buttons = dialog->findChild<QDialogButtonBox *>();
-            if (!target || !buttons) {
-                probe.state = target ? QStringLiteral("SIN_BOTONES")
-                                     : QStringLiteral("SIN_CASILLA");
-                if (buttons)
-                    buttons->button(QDialogButtonBox::Cancel)->click();
-                return;
-            }
-            probe.found = true;
-            probe.text = target->text();
-            // Visible de verdad: dentro del área visible tras el desplazamiento.
-            probe.visible = target->isVisible() && !target->visibleRegion().isEmpty();
-            probe.enabled = target->isEnabled();
-            probe.checkable = target->isCheckable();
-            probe.before = target->isChecked();
-            probe.after = probe.before;
-            if (!shotName.isEmpty())
-                grabWidget(dialog).save(outDir + QLatin1Char('/') + shotName + QStringLiteral(".png"));
-            if (toggle) {
-                target->click(); // mismo efecto que pulsar la casilla
-                QCoreApplication::processEvents();
-                probe.after = target->isChecked();
-                if (!shotName.isEmpty())
-                    grabWidget(dialog).save(outDir + QLatin1Char('/') + shotName
-                                            + QStringLiteral("-cambiada.png"));
-            }
-            buttons->button(QDialogButtonBox::Ok)->click();
-            probe.state = QStringLiteral("OK");
-        });
-        QMetaObject::invokeMethod(&window, "showSettings", Qt::DirectConnection);
-        QCoreApplication::processEvents();
-        return probe;
-    };
-
-    // 1. Abrir, desplazar hasta FontSpace y cambiar la casilla con Aceptar.
-    const Probe toggle = openDialog(true, QStringLiteral("ajustes-tipografias-fontspace"));
-    const bool wanted = !originalChecked;
-    const QStringList afterToggle = et::enabledFontProviders();
-    const bool persistedToggle = afterToggle.contains(QStringLiteral("fontspace")) == wanted;
-    out << "FONTSPACE_UI_PESTANA: " << toggle.tabInfo << Qt::endl;
-    out << "FONTSPACE_UI: encontrada=" << (toggle.found ? 1 : 0)
-        << " visible=" << (toggle.visible ? 1 : 0)
-        << " habilitada=" << (toggle.enabled ? 1 : 0)
-        << " marcable=" << (toggle.checkable ? 1 : 0)
-        << " texto=\"" << toggle.text << "\" antes=" << (toggle.before ? 1 : 0)
-        << " despues=" << (toggle.after ? 1 : 0)
-        << " estado=" << toggle.state << Qt::endl;
-    out << "FONTSPACE_PERSISTE_CAMBIO: esperado=" << (wanted ? 1 : 0)
-        << " guardado=" << (afterToggle.contains(QStringLiteral("fontspace")) ? 1 : 0)
-        << " -> " << (persistedToggle ? "OK" : "FALLA") << Qt::endl;
-
-    // 2. Otra ventana (reinicio) lee el ajuste guardado y la casilla sale así.
-    bool persistedRestart = false;
-    {
-        MainWindow restarted;
-        restarted.show();
-        QCoreApplication::processEvents();
-        persistedRestart = et::enabledFontProviders().contains(QStringLiteral("fontspace")) == wanted;
-    }
-    out << "FONTSPACE_PERSISTE_REINICIO: " << (persistedRestart ? "OK" : "FALLA") << Qt::endl;
-
-    // 3. Abrir de nuevo: la casilla debe reflejar el estado guardado.
-    const Probe reopened = openDialog(false, QStringLiteral("ajustes-tipografias-fontspace-reabierto"));
-    const bool shownSaved = reopened.found && reopened.visible && reopened.before == wanted;
-    out << "FONTSPACE_REABIERTO: visible=" << (reopened.visible ? 1 : 0)
-        << " marcada=" << (reopened.before ? 1 : 0) << " -> "
-        << (shownSaved ? "OK" : "FALLA") << Qt::endl;
-
-    // 4. Deshacer: volver al estado original por la misma UI y comprobarlo.
-    if (reopened.before != originalChecked) {
-        openDialog(true, QString());
-        const QStringList restored = et::enabledFontProviders();
-        out << "FONTSPACE_RESTAURADO: activo="
-            << (restored.contains(QStringLiteral("fontspace")) ? 1 : 0) << " -> "
-            << (restored.contains(QStringLiteral("fontspace")) == originalChecked ? "OK" : "FALLA")
-            << Qt::endl;
-    } else {
-        out << "FONTSPACE_RESTAURADO: sin cambios -> OK" << Qt::endl;
-    }
-
-    const bool ok = toggle.found && toggle.visible && toggle.enabled && toggle.checkable
-        && toggle.after != toggle.before && toggle.state == QLatin1String("OK")
-        && persistedToggle && persistedRestart && shownSaved;
-    out << "FONTSPACE_UI_RESULTADO: " << (ok ? "OK" : "FALLA") << Qt::endl;
-    return ok ? 0 : 1;
-}
-
 int shootSettings(const QString &outPath, int tab)
 {
     QTextStream out(stdout);
@@ -1698,7 +1519,6 @@ int main(int argc, char *argv[])
     int appFontsBlock = 0;
     QString settingsShotPath;
     int settingsShotTab = 0;
-    QString fontProviderCheckDir;
     QString windowShotPath;
     QSize windowShotSize(1340, 700);
     QString dropCheckPath;
@@ -1810,11 +1630,6 @@ int main(int argc, char *argv[])
                     settingsShotTab = QString::fromLocal8Bit(argv[i + 1]).toInt();
                     ++i;
                 }
-            }
-        } else if (argument == QLatin1String("--font-provider-check")) {
-            if (i + 1 < argc) {
-                fontProviderCheckDir = QString::fromLocal8Bit(argv[i + 1]);
-                ++i;
             }
         } else if (argument == QLatin1String("--window-shot")) {
             // Ventana real: la captura debe usar la misma fuente que el usuario.
@@ -1969,8 +1784,6 @@ int main(int argc, char *argv[])
         return shootFontList(shotImage, shotBlock, shotPath, shotSize);
     if (!appFontsPath.isEmpty())
         return dumpAppFonts(appFontsImage, appFontsBlock, appFontsPath);
-    if (!fontProviderCheckDir.isEmpty())
-        return runFontProviderCheck(fontProviderCheckDir);
     if (!settingsShotPath.isEmpty())
         return shootSettings(settingsShotPath, settingsShotTab);
     if (!uiCheckPath.isEmpty())

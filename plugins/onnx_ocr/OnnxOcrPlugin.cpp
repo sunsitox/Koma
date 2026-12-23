@@ -1,6 +1,5 @@
 #include "OnnxOcrPlugin.h"
 
-#include "LightFill.h"
 #include "OcrCacheKey.h"
 #include "core/ImageLoader.h"
 #include "core/OcrSignRules.h"
@@ -23,13 +22,11 @@
 namespace et {
 namespace {
 
-using et::detail::lightFillBinary;
-
 constexpr double kMinimumConfidence = 0.35;
 
 /// Se incrementa cuando cambia el pipeline (baldosas, umbrales, heurísticas de
 /// espacios): invalida las entradas de caché guardadas por una versión anterior.
-constexpr int kPipelineVersion = 25;
+constexpr int kPipelineVersion = 15;
 
 /// El modelo inglés solo se usa para afinar puntuación sobre una línea ya
 /// legible. Con confianza baja inventa texto en dibujos (leía "STONP" al 61 %
@@ -158,67 +155,6 @@ QString compactUpper(const QString &text)
             result.append(character.toUpper());
     }
     return result;
-}
-
-/// Une las palabras reconocidas por separado conservando los signos de la
-/// lectura completa que las palabras sueltas pierden (el punto de
-/// «CHALLENGE.GOODLUCK»). Los espacios salen de las palabras; los signos que
-/// faltan se copian de la línea original en su sitio. Devuelve vacío si las
-/// letras no coinciden en orden: en ese caso la lectura por palabras no vale.
-QString joinWordsKeepingPunctuation(const QString &original, const QStringList &words)
-{
-    QString compactJoined;
-    QVector<int> starts;
-    for (const QString &word : words) {
-        // Una palabra suelta puede traer a su vez un espacio dentro: también
-        // es un corte de palabra que hay que conservar.
-        bool wordStart = true;
-        for (const QChar character : word) {
-            if (character.isSpace()) {
-                wordStart = true;
-                continue;
-            }
-            if (wordStart) {
-                starts.append(compactJoined.size());
-                wordStart = false;
-            }
-            compactJoined.append(character);
-        }
-    }
-    if (compactJoined.isEmpty())
-        return {};
-
-    QString out;
-    out.reserve(original.size() + words.size());
-    int j = 0;
-    int nextStart = 0;
-    for (int i = 0; i < original.size(); ++i) {
-        const QChar source = original.at(i);
-        if (source.isSpace())
-            continue;
-        if (j < compactJoined.size()
-            && source.toLower() == compactJoined.at(j).toLower()) {
-            if (nextStart < starts.size() && starts.at(nextStart) == j) {
-                // Sin espacio delante de un signo de apertura («"I ACCEPT»).
-                if (!out.isEmpty() && !out.endsWith(QLatin1Char(' '))
-                    && !QStringLiteral("\"'([{").contains(out.back()))
-                    out.append(QLatin1Char(' '));
-                ++nextStart;
-            }
-            out.append(compactJoined.at(j));
-            ++j;
-            continue;
-        }
-        // Signo de la lectura completa que la palabra suelta no trajo.
-        if (!source.isLetter() && !source.isDigit()) {
-            out.append(source);
-            continue;
-        }
-        return {};
-    }
-    if (j != compactJoined.size())
-        return {};
-    return out.simplified();
 }
 
 int countLowercase(const QString &text)
@@ -555,354 +491,6 @@ QImage withWhiteMargin(const QImage &crop, double fraction)
     return padded;
 }
 
-/// Máscara de la tinta de color: letras saturadas sobre un fondo de otro
-/// color (relleno naranja con contorno blanco sobre fondo rosa, rótulo rojo
-/// sobre fondo azul oscuro). El gris mezcla las letras con el fondo y el
-/// modelo lee manchas; aquí queda solo lo que tiene color propio y se separa
-/// del color del borde del recorte. Devuelve nulo si no hay tinta de color
-/// suficiente (texto negro normal sobre blanco).
-QImage coloredInkBinary(const QImage &crop)
-{
-    if (crop.isNull() || crop.width() < 8 || crop.height() < 4)
-        return {};
-    const QImage rgb = crop.convertToFormat(QImage::Format_RGB32);
-    const int width = rgb.width();
-    const int height = rgb.height();
-    if (width < 8 || height < 4)
-        return {};
-    // Color del papel: el color más frecuente del recorte (cuantizado a 4 bits
-    // por canal). El marco puede ser todo letra cuando el recorte es ajustado;
-    // el color dominante es el fondo aunque haya texto pegado a los bordes.
-    int bins[16 * 16 * 16] = {0};
-    for (int y = 0; y < height; ++y) {
-        const QRgb *line = reinterpret_cast<const QRgb *>(rgb.constScanLine(y));
-        for (int x = 0; x < width; ++x) {
-            const int bin = ((qRed(line[x]) >> 4) << 8) | ((qGreen(line[x]) >> 4) << 4)
-                            | (qBlue(line[x]) >> 4);
-            ++bins[bin];
-        }
-    }
-    int bestBin = 0;
-    for (int i = 1; i < 16 * 16 * 16; ++i) {
-        if (bins[i] > bins[bestBin])
-            bestBin = i;
-    }
-    const int binR = (bestBin >> 8) & 15;
-    const int binG = (bestBin >> 4) & 15;
-    const int binB = bestBin & 15;
-    qint64 sumR = 0, sumG = 0, sumB = 0, samples = 0;
-    for (int y = 0; y < height; ++y) {
-        const QRgb *line = reinterpret_cast<const QRgb *>(rgb.constScanLine(y));
-        for (int x = 0; x < width; ++x) {
-            const QRgb pixel = line[x];
-            if (((qRed(pixel) >> 4) == binR) && ((qGreen(pixel) >> 4) == binG)
-                && ((qBlue(pixel) >> 4) == binB)) {
-                sumR += qRed(pixel);
-                sumG += qGreen(pixel);
-                sumB += qBlue(pixel);
-                ++samples;
-            }
-        }
-    }
-    const int backgroundR = samples ? int(sumR / samples) : 255;
-    const int backgroundG = samples ? int(sumG / samples) : 255;
-    const int backgroundB = samples ? int(sumB / samples) : 255;
-    QImage binary(width, height, QImage::Format_Grayscale8);
-    binary.fill(255);
-    int ink = 0;
-    for (int y = 0; y < height; ++y) {
-        const QRgb *source = reinterpret_cast<const QRgb *>(rgb.constScanLine(y));
-        uchar *target = binary.scanLine(y);
-        for (int x = 0; x < width; ++x) {
-            const QRgb pixel = source[x];
-            const int high = std::max({qRed(pixel), qGreen(pixel), qBlue(pixel)});
-            const int low = std::min({qRed(pixel), qGreen(pixel), qBlue(pixel)});
-            if (high < 70 || high - low < 40)
-                continue; // gris o papel: no es tinta de color
-            const int distance = std::abs(qRed(pixel) - backgroundR)
-                + std::abs(qGreen(pixel) - backgroundG)
-                + std::abs(qBlue(pixel) - backgroundB);
-            if (distance < 80)
-                continue; // del color del fondo
-            target[x] = 0;
-            ++ink;
-        }
-    }
-    const qint64 total = static_cast<qint64>(width) * height;
-    if (qEnvironmentVariableIsSet("ET_OCR_DEBUG"))
-        fprintf(stderr, "OCRMASK %dx%d bg=%d,%d,%d ink=%lld/%lld\n", width, height,
-                backgroundR, backgroundG, backgroundB, static_cast<long long>(ink),
-                static_cast<long long>(total));
-    if (ink * 100 < total * 2 || ink * 100 > total * 60)
-        return {};
-    return binary;
-}
-
-/// Máscara de tinta de color de la página completa, para pasadas de detección.
-/// Fondo blanco y tinta de color en negro. Sirve para rótulos rojos, naranjas
-/// o amarillos sobre fondo oscuro, donde en gris el texto casi no tiene
-/// contraste y el detector no lo ve. Devuelve nulo si la tinta de color es muy
-/// escasa (un icono) o casi toda la página.
-QImage coloredDetectionMask(const QImage &image, double *inkFraction = nullptr)
-{
-    if (inkFraction)
-        *inkFraction = 0.0;
-    if (image.isNull() || image.width() < 8 || image.height() < 8)
-        return {};
-    const QImage rgb = image.convertToFormat(QImage::Format_RGB32);
-    const int width = rgb.width();
-    const int height = rgb.height();
-    int bins[16 * 16 * 16] = {0};
-    const int step = std::max(1, std::max(width, height) / 512);
-    for (int y = 0; y < height; y += step) {
-        const QRgb *line = reinterpret_cast<const QRgb *>(rgb.constScanLine(y));
-        for (int x = 0; x < width; x += step) {
-            const QRgb pixel = line[x];
-            const int bin = ((qRed(pixel) >> 4) << 8) | ((qGreen(pixel) >> 4) << 4)
-                            | (qBlue(pixel) >> 4);
-            ++bins[bin];
-        }
-    }
-    int bestBin = 0;
-    for (int i = 1; i < 16 * 16 * 16; ++i) {
-        if (bins[i] > bins[bestBin])
-            bestBin = i;
-    }
-    const int binR = (bestBin >> 8) & 15;
-    const int binG = (bestBin >> 4) & 15;
-    const int binB = bestBin & 15;
-    qint64 sumR = 0, sumG = 0, sumB = 0, samples = 0;
-    for (int y = 0; y < height; y += step) {
-        const QRgb *line = reinterpret_cast<const QRgb *>(rgb.constScanLine(y));
-        for (int x = 0; x < width; x += step) {
-            const QRgb pixel = line[x];
-            if (((qRed(pixel) >> 4) == binR) && ((qGreen(pixel) >> 4) == binG)
-                && ((qBlue(pixel) >> 4) == binB)) {
-                sumR += qRed(pixel);
-                sumG += qGreen(pixel);
-                sumB += qBlue(pixel);
-                ++samples;
-            }
-        }
-    }
-    const int bgR = samples ? int(sumR / samples) : 255;
-    const int bgG = samples ? int(sumG / samples) : 255;
-    const int bgB = samples ? int(sumB / samples) : 255;
-    QImage mask(width, height, QImage::Format_Grayscale8);
-    mask.fill(255);
-    qint64 ink = 0;
-    for (int y = 0; y < height; ++y) {
-        const QRgb *line = reinterpret_cast<const QRgb *>(rgb.constScanLine(y));
-        uchar *out = mask.scanLine(y);
-        for (int x = 0; x < width; ++x) {
-            const QRgb pixel = line[x];
-            const int high = std::max({qRed(pixel), qGreen(pixel), qBlue(pixel)});
-            const int low = std::min({qRed(pixel), qGreen(pixel), qBlue(pixel)});
-            if (high < 80 || high - low < 40)
-                continue;
-            if (std::abs(qRed(pixel) - bgR) + std::abs(qGreen(pixel) - bgG)
-                    + std::abs(qBlue(pixel) - bgB)
-                < 100)
-                continue;
-            out[x] = 0;
-            ++ink;
-        }
-    }
-    const double fraction = double(ink) / (double(width) * height);
-    if (inkFraction)
-        *inkFraction = fraction;
-    if (fraction < 0.02 || fraction > 0.55)
-        return {};
-    return mask;
-}
-
-/// Léxicos de palabras frecuentes (japonés, coreano y chino) para elegir
-/// entre lecturas alternativas del modelo CTC. Los archivos están en
-/// plugins/onnx_ocr/data/ (origen hermitdave/FrequencyWords, MIT) y se copian
-/// junto a los modelos. Cada palabra pesa según su posición: las muy frecuentes
-/// pesan 1, las medias 0,7 y las raras 0,45.
-const QHash<QString, double> &lexiconWords(const QString &name)
-{
-    static QHash<QString, QHash<QString, double>> cache;
-    const auto found = cache.constFind(name);
-    if (found != cache.constEnd())
-        return found.value();
-    QHash<QString, double> words;
-    const QString path = QCoreApplication::applicationDirPath() + QStringLiteral("/models/lexicon_")
-        + name + QStringLiteral(".txt");
-    QFile file(path);
-    if (file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        QTextStream stream(&file);
-        stream.setEncoding(QStringConverter::Utf8);
-        int rank = 0;
-        while (!stream.atEnd()) {
-            const QString word = stream.readLine().trimmed();
-            if (word.isEmpty() || word.startsWith(QLatin1Char('#')))
-                continue;
-            const double weight = rank < 3000 ? 1.0 : (rank < 8000 ? 0.7 : 0.45);
-            words.insert(word, weight);
-            ++rank;
-        }
-    }
-    return cache.insert(name, words).value();
-}
-
-/// Tabla de formas simplificadas chinas a formas japonesas (shinjitai) para
-/// lecturas con kana (data/kanji_ja.txt). Solo sustituye caracteres sueltos.
-const QHash<QChar, QChar> &japaneseKanjiMap()
-{
-    static QHash<QChar, QChar> map;
-    static bool loaded = false;
-    if (!loaded) {
-        loaded = true;
-        QFile file(QCoreApplication::applicationDirPath()
-                   + QStringLiteral("/models/kanji_ja.txt"));
-        if (file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-            QTextStream stream(&file);
-            stream.setEncoding(QStringConverter::Utf8);
-            while (!stream.atEnd()) {
-                const QString line = stream.readLine().trimmed();
-                if (line.isEmpty() || line.startsWith(QLatin1Char('#')))
-                    continue;
-                const QStringList parts = line.split(QLatin1Char(' '), Qt::SkipEmptyParts);
-                if (parts.size() == 2 && parts.at(0).size() == 1 && parts.at(1).size() == 1)
-                    map.insert(parts.at(0).at(0), parts.at(1).at(0));
-            }
-        }
-    }
-    return map;
-}
-
-/// Corrige ortografía japonesa en lecturas con kana: kanji simplificados que
-/// el modelo copia del chino (强->強, 视->視) y la partícula だ que el modelo
-/// escribe en katakana tras ん (手強いんダ -> 手強いんだ).
-QString normalizeJapaneseOrthography(QString text)
-{
-    bool hasKana = false;
-    bool hasHiragana = false;
-    for (const QChar ch : text) {
-        const ushort u = ch.unicode();
-        if ((u >= 0x3040 && u <= 0x30FF) || (u >= 0xFF66 && u <= 0xFF9F))
-            hasKana = true;
-        if (u >= 0x3040 && u <= 0x309F)
-            hasHiragana = true;
-    }
-    if (!hasKana)
-        return text;
-    const QHash<QChar, QChar> &map = japaneseKanjiMap();
-    for (int i = 0; i < text.size(); ++i) {
-        const auto it = map.constFind(text.at(i));
-        if (it != map.constEnd())
-            text[i] = it.value();
-    }
-    if (hasHiragana) {
-        for (int i = 1; i < text.size(); ++i) {
-            if (text.at(i - 1) != QChar(0x3093))
-                continue;
-            if (text.at(i) == QChar(0x30C0))
-                text[i] = QChar(0x3060);
-            else if (text.at(i) == QChar(0x30BF))
-                text[i] = QChar(0x305F);
-        }
-    }
-    return text;
-}
-
-/// Cobertura léxica de un texto: fracción de letras y cifras que se pueden
-/// segmentar en palabras del léxico, ponderada por frecuencia de cada palabra.
-/// Devuelve -1 si el léxico no está cargado.
-double lexiconCoverage(const QString &text, const QHash<QString, double> &words)
-{
-    if (words.isEmpty())
-        return -1.0;
-    QString run;
-    double covered = 0.0;
-    int total = 0;
-    const auto flushRun = [&run, &words, &covered, &total]() {
-        const int length = run.size();
-        if (length <= 0)
-            return;
-        QVector<double> dp(length + 1, 0.0);
-        for (int i = 1; i <= length; ++i) {
-            dp[i] = dp[i - 1];
-            for (int w = 1; w <= 8 && w <= i; ++w) {
-                const auto it = words.constFind(run.mid(i - w, w));
-                if (it != words.constEnd())
-                    dp[i] = std::max(dp[i], dp[i - w] + it.value() * w);
-            }
-        }
-        covered += dp[length];
-        total += length;
-        run.clear();
-    };
-    for (const QChar ch : text) {
-        if (ch.isLetterOrNumber())
-            run.append(ch);
-        else
-            flushRun();
-    }
-    flushRun();
-    return total > 0 ? covered / total : -1.0;
-}
-
-/// Máscara de tinta neutra: quita el color del recorte y deja solo los trazos
-/// grises o negros. Sirve cuando un trazo de color (un círculo rojo dibujado a
-/// mano, un subrayado, un fondo de globo de color) cruza o rodea texto negro:
-/// en gris el color también es tinta y tapa las letras. Solo se aplica si el
-/// recorte tiene color de verdad; un escaneo en blanco y negro no entra.
-QImage neutralInkBinary(const QImage &crop)
-{
-    if (crop.isNull() || crop.width() < 8 || crop.height() < 4)
-        return {};
-    const QImage rgb = crop.convertToFormat(QImage::Format_RGB32);
-    const int width = rgb.width();
-    const int height = rgb.height();
-    const qint64 total = static_cast<qint64>(width) * height;
-    qint64 colored = 0;
-    QImage gray(width, height, QImage::Format_Grayscale8);
-    for (int y = 0; y < height; ++y) {
-        const QRgb *source = reinterpret_cast<const QRgb *>(rgb.constScanLine(y));
-        uchar *target = gray.scanLine(y);
-        for (int x = 0; x < width; ++x) {
-            const QRgb pixel = source[x];
-            const int high = std::max({qRed(pixel), qGreen(pixel), qBlue(pixel)});
-            const int low = std::min({qRed(pixel), qGreen(pixel), qBlue(pixel)});
-            if (high - low >= 45)
-                ++colored;
-            target[x] = static_cast<uchar>((qRed(pixel) * 299 + qGreen(pixel) * 587
-                                            + qBlue(pixel) * 114) / 1000);
-        }
-    }
-    if (colored * 100 < total * 2 || colored * 100 > total * 85)
-        return {};
-    const int threshold = otsuThreshold(gray);
-    const bool darkIsInk = darkPixelsAreInk(gray, threshold);
-    QImage binary(width, height, QImage::Format_Grayscale8);
-    binary.fill(255);
-    qint64 ink = 0;
-    for (int y = 0; y < height; ++y) {
-        const QRgb *source = reinterpret_cast<const QRgb *>(rgb.constScanLine(y));
-        const uchar *grayRow = gray.constScanLine(y);
-        uchar *target = binary.scanLine(y);
-        for (int x = 0; x < width; ++x) {
-            const QRgb pixel = source[x];
-            const int high = std::max({qRed(pixel), qGreen(pixel), qBlue(pixel)});
-            const int low = std::min({qRed(pixel), qGreen(pixel), qBlue(pixel)});
-            if (high - low >= 45)
-                continue; // trazo de color: no es texto
-            const bool isInk = darkIsInk ? (grayRow[x] <= threshold)
-                                         : (grayRow[x] > threshold);
-            if (isInk) {
-                target[x] = 0;
-                ++ink;
-            }
-        }
-    }
-    if (ink * 100 < total * 2 || ink * 100 > total * 60)
-        return {};
-    return binary;
-}
-
 /// Tramos de tinta por columnas del recorte ya horizontal: cada tramo es una
 /// zona con tinta separada de la siguiente por al menos una columna vacía.
 struct InkRuns {
@@ -917,11 +505,7 @@ InkRuns inkColumnRuns(const QImage &crop)
     if (crop.isNull() || crop.width() < 8 || crop.height() < 4)
         return result;
     const QImage gray = crop.convertToFormat(QImage::Format_Grayscale8);
-    int threshold = otsuThreshold(gray);
-    // Una máscara ya binaria (0 y 255) deja a Otsu en un extremo y entonces
-    // ninguna columna cuenta como tinta.
-    if (threshold <= 8 || threshold >= 247)
-        threshold = 128;
+    const int threshold = otsuThreshold(gray);
     const bool darkIsInk = darkPixelsAreInk(gray, threshold);
     int start = -1;
     for (int x = 0; x < gray.width(); ++x) {
@@ -951,61 +535,6 @@ InkRuns inkColumnRuns(const QImage &crop)
         result.medianWidth = sorted.at(sorted.size() / 2);
     }
     return result;
-}
-
-/// ¿El último trazo de tinta es una mota pequeña pegada al final de la línea?
-/// Sirve para distinguir el punto chino «。» del signo «！» que el modelo lee
-/// cuando el relleno de color engorda el punto.
-bool trailingInkIsSmallDot(const QImage &crop)
-{
-    const QImage gray = crop.convertToFormat(QImage::Format_Grayscale8);
-    int threshold = otsuThreshold(gray);
-    if (threshold <= 8 || threshold >= 247)
-        threshold = 128;
-    const bool darkIsInk = darkPixelsAreInk(gray, threshold);
-    const auto isInk = [&gray, threshold, darkIsInk](int x, int y) {
-        const uchar value = gray.constScanLine(y)[x];
-        return darkIsInk ? (value < threshold) : (value > threshold);
-    };
-    int left = gray.width();
-    int right = -1;
-    int top = gray.height();
-    int bottom = -1;
-    for (int y = 0; y < gray.height(); ++y) {
-        for (int x = 0; x < gray.width(); ++x) {
-            if (!isInk(x, y))
-                continue;
-            left = std::min(left, x);
-            right = std::max(right, x);
-            top = std::min(top, y);
-            bottom = std::max(bottom, y);
-        }
-    }
-    if (right < left || bottom < top)
-        return false;
-    const int textHeight = bottom - top + 1;
-    // Se mira el extremo derecho de la tinta: la última columna del signo no
-    // la toca la letra anterior aunque estén pegadas. Una «！» llega con su
-    // barra vertical a lo alto; un punto o una onda final ocupan solo una
-    // franja baja en esa zona.
-    const int band = std::max(1, textHeight / 6);
-    const int bandLeft = std::max(left, right - band + 1);
-    int lastTop = gray.height();
-    int lastBottom = -1;
-    for (int y = 0; y < gray.height(); ++y) {
-        for (int x = bandLeft; x <= right; ++x) {
-            if (!isInk(x, y))
-                continue;
-            lastTop = std::min(lastTop, y);
-            lastBottom = std::max(lastBottom, y);
-        }
-    }
-    const int markHeight = lastBottom >= lastTop ? lastBottom - lastTop + 1 : 0;
-    if (qEnvironmentVariableIsSet("ET_OCR_DEBUG"))
-        fprintf(stderr, "OCRDOT textH=%d markH=%d band=%d\n", textHeight, markHeight, band);
-    if (lastBottom < lastTop)
-        return false;
-    return markHeight * 2 <= textHeight;
 }
 
 /// Signo CJK que el modelo omitió al final de la línea. Con algunas fuentes el
@@ -1462,17 +991,53 @@ int editDistance(const QString &a, const QString &b)
     return previous.last();
 }
 
-/// Parte las columnas con tinta en palabras separadas por huecos anchos.
-/// Medido en las muestras: el hueco de letra ronda 0,15 de la altura de tinta
-/// y el de palabra 0,3-0,5. Por debajo de 0,28 no se separa, para no partir
-/// palabras con letra espaciada.
-QVector<WordSegment> wordsFromColumns(const std::vector<int> &columnInk, int firstInk,
-                                      int lastInk, int inkHeight)
+QVector<WordSegment> splitWords(const QImage &crop)
 {
     QVector<WordSegment> segments;
-    if (firstInk < 0 || lastInk - firstInk < 8 || inkHeight < 2)
+    if (crop.isNull() || crop.width() < 8 || crop.height() < 8)
         return segments;
+
+    const QImage gray = crop.convertToFormat(QImage::Format_Grayscale8);
+    const int width = gray.width();
+    const int height = gray.height();
+    const int threshold = otsuThreshold(gray);
+    const bool darkIsInk = darkPixelsAreInk(gray, threshold);
+
+    std::vector<int> columnInk(static_cast<size_t>(width), 0);
+    int inkTop = height;
+    int inkBottom = -1;
+    for (int y = 0; y < height; ++y) {
+        const uchar *line = gray.constScanLine(y);
+        for (int x = 0; x < width; ++x) {
+            const bool ink = darkIsInk ? (line[x] < threshold) : (line[x] > threshold);
+            if (ink) {
+                ++columnInk[static_cast<size_t>(x)];
+                inkTop = std::min(inkTop, y);
+                inkBottom = std::max(inkBottom, y);
+            }
+        }
+    }
+    if (inkBottom < inkTop)
+        return segments;
+
+    const int inkHeight = inkBottom - inkTop + 1;
+    // Medido en las muestras: el hueco de letra ronda 0,15 de la altura de tinta
+    // y el de palabra 0,3-0,5. Por debajo de 0,28 no se separa, para no partir
+    // palabras con letra espaciada.
     const int minimumWordGap = std::max(2, static_cast<int>(std::lround(inkHeight * 0.28)));
+
+    int firstInk = -1;
+    int lastInk = -1;
+    for (int x = 0; x < width; ++x) {
+        if (columnInk[static_cast<size_t>(x)] > 0) {
+            if (firstInk < 0)
+                firstInk = x;
+            lastInk = x;
+        }
+    }
+    if (firstInk < 0 || lastInk - firstInk < 8)
+        return segments;
+
     int segmentStart = firstInk;
     int x = firstInk;
     while (x <= lastInk) {
@@ -1500,107 +1065,7 @@ QVector<WordSegment> wordsFromColumns(const std::vector<int> &columnInk, int fir
     last.right = lastInk;
     if (last.right - last.left >= 4)
         segments.append(last);
-    return segments;
-}
 
-QVector<WordSegment> splitWords(const QImage &crop)
-{
-    QVector<WordSegment> segments;
-    if (crop.isNull() || crop.width() < 8 || crop.height() < 8)
-        return segments;
-
-    const int width = crop.width();
-    const int height = crop.height();
-
-    const QImage gray = crop.convertToFormat(QImage::Format_Grayscale8);
-    const int threshold = otsuThreshold(gray);
-    const bool darkIsInk = darkPixelsAreInk(gray, threshold);
-
-    std::vector<int> columnInk(static_cast<size_t>(width), 0);
-    int inkTop = height;
-    int inkBottom = -1;
-    for (int y = 0; y < height; ++y) {
-        const uchar *line = gray.constScanLine(y);
-        for (int x = 0; x < width; ++x) {
-            const bool ink = darkIsInk ? (line[x] < threshold) : (line[x] > threshold);
-            if (ink) {
-                ++columnInk[static_cast<size_t>(x)];
-                inkTop = std::min(inkTop, y);
-                inkBottom = std::max(inkBottom, y);
-            }
-        }
-    }
-    int firstInk = -1;
-    int lastInk = -1;
-    for (int x = 0; x < width; ++x) {
-        if (columnInk[static_cast<size_t>(x)] > 0) {
-            if (firstInk < 0)
-                firstInk = x;
-            lastInk = x;
-        }
-    }
-    if (inkBottom >= inkTop) {
-        segments = wordsFromColumns(columnInk, firstInk, lastInk, inkBottom - inkTop + 1);
-        if (segments.size() >= 2)
-            return segments;
-    }
-
-    // Rótulo con relleno de color y contorno negro sobre fondo claro: el gris
-    // mezcla el fondo con la tinta y Otsu deja columnas llenas en todas partes.
-    // El relleno (saturado) sí separa palabras: se usa como segunda máscara.
-    const QImage rgb = crop.convertToFormat(QImage::Format_RGB32);
-    if (rgb.isNull())
-        return segments;
-    std::vector<int> colorColumns(static_cast<size_t>(width), 0);
-    int colorTop = height;
-    int colorBottom = -1;
-    int colored = 0;
-    // Relleno de color de verdad: píxeles saturados en tramos horizontales de
-    // al menos 3. El texto negro con suavizado subpíxel (ClearType) deja
-    // flecos de color de 1 px que, contados sueltos, parecían relleno y
-    // partían palabras normales («WORL D»).
-    for (int y = 0; y < height; ++y) {
-        const QRgb *line = reinterpret_cast<const QRgb *>(rgb.constScanLine(y));
-        const auto saturated = [line](int x) {
-            const QRgb pixel = line[x];
-            const int high = std::max({qRed(pixel), qGreen(pixel), qBlue(pixel)});
-            const int low = std::min({qRed(pixel), qGreen(pixel), qBlue(pixel)});
-            return high - low >= 60 && high >= 100;
-        };
-        int x = 0;
-        while (x < width) {
-            if (!saturated(x)) {
-                ++x;
-                continue;
-            }
-            const int start = x;
-            while (x < width && saturated(x))
-                ++x;
-            if (x - start < 3)
-                continue;
-            for (int k = start; k < x; ++k)
-                ++colorColumns[static_cast<size_t>(k)];
-            colorTop = std::min(colorTop, y);
-            colorBottom = std::max(colorBottom, y);
-            colored += x - start;
-        }
-    }
-    const qint64 total = static_cast<qint64>(width) * height;
-    if (colorBottom >= colorTop && colored * 100 >= total * 2 && colored * 100 <= total * 60) {
-        int colorFirst = -1;
-        int colorLast = -1;
-        for (int x = 0; x < width; ++x) {
-            if (colorColumns[static_cast<size_t>(x)] > 0) {
-                if (colorFirst < 0)
-                    colorFirst = x;
-                colorLast = x;
-            }
-        }
-        const QVector<WordSegment> byColor =
-            wordsFromColumns(colorColumns, colorFirst, colorLast, colorBottom - colorTop + 1);
-        if (byColor.size() >= 2)
-            return byColor;
-    }
     return segments;
 }
 
@@ -1618,14 +1083,6 @@ OnnxOcrPlugin::OnnxOcrPlugin()
         m_recognizer.setPaths(QString(), cjkModel, cjkDict);
     else
         m_recognizer.setPaths(QString(), directory + QStringLiteral("/rec.onnx"), QString());
-
-    const QString legacyModel = directory + QStringLiteral("/rec.onnx");
-    const QString legacyDict = directory + QStringLiteral("/ppocr_keys_v1.txt");
-    if (QFile::exists(legacyModel) && QFile::exists(legacyDict)
-        && QFile::exists(cjkModel)) {
-        m_legacyRecognizer.setPaths(QString(), legacyModel, legacyDict);
-        m_hasLegacy = true;
-    }
 
     // Los modelos de PP-OCRv5 leen su diccionario de los metadatos del ONNX.
     m_latinRecognizer.setPaths(QString(), directory + QStringLiteral("/latin_rec.onnx"),
@@ -1680,52 +1137,6 @@ OnnxOcrPlugin::LineReading OnnxOcrPlugin::readLine(const QImage &crop, const QSt
                 && retry.confidence > scriptReading.recognition.confidence + 0.02) {
                 scriptReading.recognition = retry;
                 scriptReading.height = 64;
-            }
-        }
-        // Coreano: lecturas alternativas del CTC con el léxico de palabras
-        // frecuentes. Corrige confusiones entre sílabas parecidas (는/놈) si
-        // la lectura alternativa se segmenta mejor en palabras reales.
-        if (korean && scriptReading.recognition.ok
-            && scriptReading.recognition.confidence < 0.97
-            && containsHangul(scriptReading.recognition.text)) {
-            const QHash<QString, double> &lex = lexiconWords(QStringLiteral("ko"));
-            if (!lex.isEmpty()) {
-                const QString baseText = scriptReading.recognition.text.trimmed();
-                auto hangulOnly = [](const QString &value) {
-                    QString letters;
-                    for (const QChar ch : value) {
-                        if (ch.isLetterOrNumber())
-                            letters.append(ch);
-                    }
-                    return letters;
-                };
-                const QString baseLetters = hangulOnly(baseText);
-                const double baseCoverage = lexiconCoverage(baseText, lex);
-                double bestCoverage = baseCoverage;
-                const Recognition *chosen = nullptr;
-                const QVector<Recognition> alts =
-                    m_koreanRecognizer.recognizeAlternatives(crop, 48, 4);
-                for (int a = 1; a < alts.size(); ++a) {
-                    const Recognition &alt = alts.at(a);
-                    const QString altText = alt.text.trimmed();
-                    if (!alt.ok || altText.isEmpty() || !containsHangul(altText))
-                        continue;
-                    const QString altLetters = hangulOnly(altText);
-                    if (altLetters.size() < baseLetters.size())
-                        continue;
-                    const double altCoverage = lexiconCoverage(altText, lex);
-                    if (altCoverage > bestCoverage + 0.15
-                        && alt.confidence >= 0.6 * scriptReading.recognition.confidence) {
-                        bestCoverage = altCoverage;
-                        chosen = &alts.at(a);
-                    }
-                }
-                if (qEnvironmentVariableIsSet("ET_OCR_DEBUG"))
-                    fprintf(stderr, "OCRLexKo [%s] cov=%.2f alts=%d\n",
-                            qUtf8Printable(baseText), baseCoverage,
-                            static_cast<int>(alts.size()));
-                if (chosen)
-                    scriptReading.recognition = *chosen;
             }
         }
         // Una página coreana o rusa también lleva rótulos en inglés: si la
@@ -1784,168 +1195,6 @@ OnnxOcrPlugin::LineReading OnnxOcrPlugin::readLine(const QImage &crop, const QSt
             reading.height = 48;
         }
 
-        if (qEnvironmentVariableIsSet("ET_OCR_DEBUG") && reading.recognition.ok
-            && containsCjk(reading.recognition.text)
-            && reading.recognition.confidence < 1.01) {
-            const QVector<Recognition> alts =
-                m_recognizer.recognizeAlternatives(crop, 48, 4);
-            for (int a = 1; a < alts.size(); ++a)
-                fprintf(stderr, "OCRALTT [%s] %.2f base=[%s]\n",
-                        qUtf8Printable(alts.at(a).text), alts.at(a).confidence,
-                        qUtf8Printable(reading.recognition.text));
-        }
-        // Segunda opinión con el modelo chino PP-OCRv4 (rec.onnx), otra red ya
-        // presente en models/ entrenada con otros datos. Solo se acepta en
-        // líneas sin kana, si no pierde glifos ni signos y sube con holgura.
-        if (m_hasLegacy && !qEnvironmentVariableIsSet("ET_OCR_NO_LEGACY")
-            && reading.recognition.ok && containsCjk(reading.recognition.text)) {
-            const QString currentText = reading.recognition.text;
-            bool currentHasKana = false;
-            for (const QChar ch : currentText) {
-                const ushort u = ch.unicode();
-                if ((u >= 0x3040 && u <= 0x30FF) || (u >= 0xFF66 && u <= 0xFF9F))
-                    currentHasKana = true;
-            }
-            if (!currentHasKana) {
-                const Recognition legacy = m_legacyRecognizer.recognize(crop);
-                const QString legacyText = legacy.text.trimmed();
-                if (legacy.ok && !legacyText.isEmpty() && containsCjk(legacyText)
-                    && countCjkChars(legacyText) >= countCjkChars(currentText)
-                    && punctuationKeptCount(legacyText)
-                           >= punctuationKeptCount(currentText)
-                    && legacy.confidence > reading.recognition.confidence + 0.05) {
-                    // El modelo legacy es chino y a veces devuelve formas
-                    // simplificadas en líneas japonesas (無視 -> 無视): el
-                    // léxico veta el cambio si la cobertura baja.
-                    const double legacyCov = std::max(
-                        lexiconCoverage(legacyText, lexiconWords(QStringLiteral("zh"))),
-                        lexiconCoverage(legacyText, lexiconWords(QStringLiteral("ja"))));
-                    const double currentCov = std::max(
-                        lexiconCoverage(currentText, lexiconWords(QStringLiteral("zh"))),
-                        lexiconCoverage(currentText, lexiconWords(QStringLiteral("ja"))));
-                    if (currentCov < 0.0 || legacyCov + 0.02 >= currentCov) {
-                        reading.recognition = legacy;
-                        reading.engine = &m_legacyRecognizer;
-                        reading.height = 48;
-                    }
-                }
-            }
-        }
-
-        // Lecturas alternativas del CTC con el léxico de palabras frecuentes:
-        // el modelo a veces duda entre un carácter común y otro raro (何/可) o
-        // pierde un signo final (！ por 。). Se generan hasta tres lecturas más
-        // y se elige la que mejor se segmenta en palabras del léxico, o la que
-        // conserva el punto final si las letras son las mismas.
-        if (reading.recognition.ok && !containsHangul(reading.recognition.text)) {
-            const QString baseReading = reading.recognition.text.trimmed();
-            bool hasKana = false;
-            for (const QChar ch : baseReading) {
-                const ushort u = ch.unicode();
-                if ((u >= 0x3040 && u <= 0x30FF) || (u >= 0xFF66 && u <= 0xFF9F))
-                    hasKana = true;
-            }
-            const QString lexName = hasKana ? QStringLiteral("ja")
-                : (language.startsWith(QLatin1String("ja")) ? QStringLiteral("ja")
-                                                             : QStringLiteral("zh"));
-            const QHash<QString, double> &lex = lexiconWords(lexName);
-            // En modo automático y sin kana no se sabe si el texto es chino o
-            // japonés: se prueba también el léxico japonés y se toma el mejor.
-            const bool dualLexicon = language.startsWith(QLatin1String("auto"));
-            const QHash<QString, double> &lexJa = lexiconWords(QStringLiteral("ja"));
-            const QHash<QString, double> &lexZh = lexiconWords(QStringLiteral("zh"));
-            const auto coverageOf = [&](const QString &value) {
-                const double primary = lexiconCoverage(value, lex);
-                if (!dualLexicon)
-                    return primary;
-                return std::max(primary, std::max(lexiconCoverage(value, lexJa),
-                                                lexiconCoverage(value, lexZh)));
-            };
-            const QVector<Recognition> alts =
-                m_recognizer.recognizeAlternatives(crop, 48, 4);
-            if (alts.size() > 1) {
-                auto lettersOf = [](const QString &value) {
-                    QString letters;
-                    for (const QChar ch : value) {
-                        if (ch.isLetterOrNumber())
-                            letters.append(ch);
-                    }
-                    return letters;
-                };
-                const QString baseLetters = lettersOf(baseReading);
-                const double baseCoverage = coverageOf(baseReading);
-                double bestCoverage = baseCoverage;
-                const Recognition *chosen = nullptr;
-                const Recognition *punctChosen = nullptr;
-                const Recognition *vowelChosen = nullptr;
-                const auto longVowelCount = [](const QString &value) {
-                    return value.count(QChar(0x30FC));
-                };
-                const bool baseHasPauseMark = baseReading.contains(QChar(0xFF1A))
-                    || baseReading.contains(QChar(0xFF0C));
-                for (int a = 1; a < alts.size(); ++a) {
-                    const Recognition &alt = alts.at(a);
-                    const QString altText = alt.text.trimmed();
-                    if (!alt.ok || altText.isEmpty())
-                        continue;
-                    const QString altLetters = lettersOf(altText);
-                    const bool sameLetters = altLetters == baseLetters;
-                    if (sameLetters && altText.size() > 0 && baseReading.size() > 0) {
-                        // Mismo texto con otro signo final o pausa: se prefiere
-                        // «。» sobre «！» y «…» sobre «：»/«，».
-                        const bool dotFinal = altText.endsWith(QChar(0x3002))
-                            && (baseReading.endsWith(QChar(0xFF01))
-                                || baseReading.endsWith(QLatin1Char('!')));
-                        const bool ellipsis = altText.contains(QChar(0x2026))
-                            && !baseReading.contains(QChar(0x2026))
-                            && (baseHasPauseMark || baseReading.contains(QChar(0xFF1F)));
-                        if (dotFinal || ellipsis) {
-                            if (!punctChosen || alt.confidence > punctChosen->confidence)
-                                punctChosen = &alts.at(a);
-                            continue;
-                        }
-                    }
-                    // Vocal larga: el modelo pierde la raya en katakana
-                    // (マリニエル -> マリニエール). Se prefiere la lectura con «ー».
-                    if (longVowelCount(altText) > longVowelCount(baseReading)
-                        && altLetters.size() >= baseLetters.size()
-                        && alt.confidence >= 0.6 * reading.recognition.confidence) {
-                        if (!vowelChosen || alt.confidence > vowelChosen->confidence)
-                            vowelChosen = &alts.at(a);
-                        continue;
-                    }
-                    if (baseCoverage < 0.0 || altLetters.size() < baseLetters.size()
-                        || sameLetters)
-                        continue;
-                    // Solo se cambia por el léxico una lectura dudosa: una
-                    // lectura segura (吃完这根胡萝卜) no se toca aunque una
-                    // alternativa rara tenga más palabras comunes.
-                    if (reading.recognition.confidence >= 0.90)
-                        continue;
-                    const double altCoverage = coverageOf(altText);
-                    if (altCoverage > bestCoverage + 0.08
-                        && alt.confidence >= 0.55 * reading.recognition.confidence) {
-                        bestCoverage = altCoverage;
-                        chosen = &alts.at(a);
-                    }
-                }
-                if (qEnvironmentVariableIsSet("ET_OCR_DEBUG"))
-                    fprintf(stderr, "OCRLex [%s] cov=%.2f alts=%d\n",
-                            qUtf8Printable(baseReading), baseCoverage,
-                            static_cast<int>(alts.size()));
-                if (punctChosen) {
-                    reading.recognition = *punctChosen;
-                    reading.height = 48;
-                } else if (vowelChosen) {
-                    reading.recognition = *vowelChosen;
-                    reading.height = 48;
-                } else if (chosen) {
-                    reading.recognition = *chosen;
-                    reading.height = 48;
-                }
-            }
-        }
-
         // Pausa escrita con puntos: el modelo la sustituye por «：», «？», «，»
         // o «8» aunque «…» esté en su diccionario. La regla mira la tinta: los
         // puntos seguidos, o un signo poco seguro sobre un hueco ancho. Si la
@@ -1990,52 +1239,6 @@ OnnxOcrPlugin::LineReading OnnxOcrPlugin::readLine(const QImage &crop, const QSt
                     reading.recognition.text = text;
                 }
             }
-        }
-        // Una lectura CJK floja a 48 px suele fallar en letras finas o muy
-        // juntas ("て" por "で", un kana por un kanji). A más altura de entrada
-        // el modelo separa los trazos. Solo se acepta si trae CJK, no pierde
-        // glifos y sube la confianza con holgura.
-        if (reading.recognition.ok
-            && (containsCjk(reading.recognition.text)
-                || reading.recognition.confidence < 0.5)) {
-            const int baseCjk = countCjkChars(reading.recognition.text);
-            const int baseLetters = countLetters(reading.recognition.text);
-            const auto tryCjk = [&](const QImage &source, int height) {
-                const Recognition retry = m_recognizer.recognize(source, height);
-                const QString retryText = retry.text.trimmed();
-                if (qEnvironmentVariableIsSet("ET_OCR_DEBUG"))
-                    fprintf(stderr, "OCRCJK %d h=%d [%s] %.2f base=[%s] %.2f\n", height,
-                            source.width(), qUtf8Printable(retryText), retry.confidence,
-                            qUtf8Printable(reading.recognition.text),
-                            reading.recognition.confidence);
-                if (!retry.ok || retryText.isEmpty() || containsHangul(retryText))
-                    return;
-                if (compactUpper(retryText) == compactUpper(reading.recognition.text))
-                    return;
-                const int retryCjk = countCjkChars(retryText);
-                const int retryLetters = countLetters(retryText);
-                const bool hadEllipsis =
-                    reading.recognition.text.contains(QChar(0x2026))
-                    || reading.recognition.text.contains(QStringLiteral("..."));
-                const bool hasEllipsis = retryText.contains(QChar(0x2026))
-                    || retryText.contains(QStringLiteral("..."));
-                const bool betterText = baseCjk == 0
-                    ? retryCjk > 0
-                    : (retryCjk >= baseCjk && retryLetters >= baseLetters
-                       && punctuationKeptCount(retryText)
-                              >= punctuationKeptCount(reading.recognition.text)
-                       && (!hadEllipsis || hasEllipsis));
-                if (betterText && retry.confidence > reading.recognition.confidence + 0.07) {
-                    reading.recognition = retry;
-                    reading.height = height;
-                }
-            };
-            if (reading.recognition.confidence < 0.85) {
-                tryCjk(crop, 64);
-                tryCjk(crop, 72);
-            }
-            if (reading.recognition.confidence < 0.7)
-                tryCjk(withWhiteMargin(crop, 0.15), 64);
         }
         // Sin return: una lectura CJK puede ser hangul mal leído y tiene que
         // llegar a la prueba del modelo coreano de más abajo.
@@ -2172,11 +1375,9 @@ OnnxOcrPlugin::LineReading OnnxOcrPlugin::readLine(const QImage &crop, const QSt
         // seguro.
         const bool latinBase = !containsCyrillic(autoBaseText) && !containsCjk(autoBaseText)
             && !containsHangul(autoBaseText);
-        // Una lectura latina de una o tres letras puede ser cualquier cosa
-        // ("왜??" salía como "LH??"): también se consulta la escritura propia.
         const bool suspicious = !reading.recognition.ok
             || reading.recognition.confidence < 0.9 || baseHasDigits || cjkLookalike
-            || sparseReading || (latinBase && (baseLetters >= 5 || baseLetters <= 3));
+            || sparseReading || (latinBase && baseLetters >= 5);
         struct ScriptAttempt {
             RecEngine *engine = nullptr;
             bool (*detects)(const QString &) = nullptr;
@@ -2218,84 +1419,12 @@ OnnxOcrPlugin::LineReading OnnxOcrPlugin::readLine(const QImage &crop, const QSt
                 // se acepta sin mejora clara, porque el modelo base no tiene
                 // hangul. El cirílico exige mejora: una línea latina floja puede
                 // parecer cirílica al modelo equivocado.
-                double minimum = (koreanEngine || baseHasDigits || sparseReading)
+                const double minimum = (koreanEngine || baseHasDigits || sparseReading)
                     ? best - 0.1 : (cyrillicSwap ? best - 0.03 : best + 0.05);
-                // Un candidato con hangul de verdad frente a una lectura base
-                // que no es hangul (signos sueltos, CJK parecido, latín de dos
-                // letras): el modelo base no tiene hangul, así que su lectura no
-                // compite aunque su media sea algo mayor. Solo se descarta si
-                // el candidato es tan flojo que no parece texto.
-                if (koreanEngine) {
-                    const int candidateLetters = countLetters(candidateText);
-                    const bool baseIsHangul = containsHangul(autoBaseText);
-                    const bool baseDoubtful = !baseIsHangul
-                        && (baseLetters <= 3 || containsCjk(autoBaseText) || baseHasDigits
-                            || reading.recognition.confidence < 0.78);
-                    if (baseDoubtful && candidateLetters > 0
-                        && (candidateLetters > baseLetters || baseLetters <= 3)) {
-                        minimum = std::min(minimum, std::min(best - 0.1, 0.5));
-                    }
-                }
-                if (qEnvironmentVariableIsSet("ET_OCR_DEBUG"))
-                    fprintf(stderr, "OCRAUTO base=[%s] %.2f cand=[%s] %.2f min=%.2f\n",
-                            qUtf8Printable(autoBaseText), best, qUtf8Printable(candidateText),
-                            candidate.confidence, minimum);
                 if (candidate.confidence < minimum)
                     continue;
                 reading.recognition = candidate;
                 reading.engine = attempt.engine;
-                // Texto apretado o con trazo fino: a más altura de entrada el
-                // modelo separa mejor las letras. Como en el idioma coreano
-                // pedido a mano, se prueba 64 y se queda si mejora.
-                if (koreanEngine && reading.recognition.confidence < 0.75) {
-                    const Recognition retry = attempt.engine->recognize(crop, 64);
-                    if (retry.ok && !retry.text.trimmed().isEmpty()
-                        && containsHangul(retry.text)
-                        && retry.confidence > reading.recognition.confidence + 0.02) {
-                        reading.recognition = retry;
-                        reading.height = 64;
-                    }
-                }
-                // Léxico coreano sobre lecturas alternativas del CTC: el modelo
-                // confunde sílabas parecidas (는 por 놈). Se acepta otra lectura
-                // si se segmenta mejor en palabras frecuentes.
-                if (koreanEngine && reading.recognition.confidence < 0.97) {
-                    const QHash<QString, double> &lexKo =
-                        lexiconWords(QStringLiteral("ko"));
-                    if (!lexKo.isEmpty()) {
-                        const QString koBase = reading.recognition.text.trimmed();
-                        const double koBaseCov = lexiconCoverage(koBase, lexKo);
-                        const QVector<Recognition> koAlts =
-                            m_koreanRecognizer.recognizeAlternatives(crop, 48, 4);
-                        const Recognition *koChosen = nullptr;
-                        double koBest = koBaseCov;
-                        if (qEnvironmentVariableIsSet("ET_OCR_DEBUG")) {
-                            for (int a = 1; a < koAlts.size(); ++a)
-                                fprintf(stderr, "OCRALTTKo [%s] %.2f base=[%s]\n",
-                                        qUtf8Printable(koAlts.at(a).text),
-                                        koAlts.at(a).confidence, qUtf8Printable(koBase));
-                        }
-                        for (int a = 1; a < koAlts.size(); ++a) {
-                            const Recognition &alt = koAlts.at(a);
-                            const QString altText = alt.text.trimmed();
-                            if (!alt.ok || altText.isEmpty() || !containsHangul(altText))
-                                continue;
-                            const double altCov = lexiconCoverage(altText, lexKo);
-                            if (altCov > koBest + 0.10
-                                && alt.confidence >= 0.55 * reading.recognition.confidence
-                                && countLetters(altText) >= countLetters(koBase)) {
-                                koBest = altCov;
-                                koChosen = &koAlts.at(a);
-                            }
-                        }
-                        if (qEnvironmentVariableIsSet("ET_OCR_DEBUG"))
-                            fprintf(stderr, "OCRLexKo [%s] cov=%.2f alts=%d\n",
-                                    qUtf8Printable(koBase), koBaseCov,
-                                    static_cast<int>(koAlts.size()));
-                        if (koChosen)
-                            reading.recognition = *koChosen;
-                    }
-                }
             }
         }
     }
@@ -2320,15 +1449,6 @@ OnnxOcrPlugin::LineReading OnnxOcrPlugin::readLine(const QImage &crop, const QSt
         }
     }
     reading.recognition.text = normalizeScriptPunctuation(reading.recognition.text);
-    reading.recognition.text = normalizeJapaneseOrthography(reading.recognition.text);
-    // Un relleno de color o un trazo grueso convierte el punto chino «。» en
-    // «！» para el modelo. Si la tinta del último trazo es una mota baja, es un
-    // punto: se corrige sobre el recorte que de verdad produjo la lectura.
-    if (containsCjk(reading.recognition.text) && !containsHangul(reading.recognition.text)
-        && (reading.recognition.text.endsWith(QChar(0xFF01))
-            || reading.recognition.text.endsWith(QLatin1Char('!')))
-        && trailingInkIsSmallDot(crop))
-        reading.recognition.text.back() = QChar(0x3002);
     return reading;
 }
 
@@ -2369,120 +1489,6 @@ OnnxOcrPlugin::LineReading OnnxOcrPlugin::readEnhanced(const QImage &crop,
         if (candidate.recognition.confidence < best.recognition.confidence + 0.08)
             continue;
         best = candidate;
-    }
-
-    const QImage light = lightFillBinary(crop);
-    if (!light.isNull()) {
-        const LineReading candidate = readLine(light, language);
-        const QString text = candidate.recognition.text.trimmed();
-        if (candidate.recognition.ok && !text.isEmpty()
-            && countLetters(text) >= countLetters(best.recognition.text)) {
-            const bool moreLetters =
-                countLetters(text) > countLetters(best.recognition.text);
-            const double margin = moreLetters ? -0.10 : 0.08;
-            if (candidate.recognition.confidence >= best.recognition.confidence + margin
-                || (best.recognition.confidence < 0.6
-                    && candidate.recognition.confidence >= 0.6))
-                best = candidate;
-        }
-    }
-    // Tinta de color sobre fondo de otro color: letras naranjas, rojas o
-    // amarillas que en gris se confunden con el papel. Solo se acepta si no
-    // pierde letras y la lectura sale más segura.
-    const QImage colored = coloredInkBinary(crop);
-    if (qEnvironmentVariableIsSet("ET_OCR_DEBUG"))
-        fprintf(stderr, "OCREENH crop=%dx%d light=%d colored=%d best=[%s] %.2f\n",
-                crop.width(), crop.height(), light.isNull() ? 0 : 1,
-                colored.isNull() ? 0 : 1, qUtf8Printable(best.recognition.text),
-                best.recognition.confidence);
-    if (!colored.isNull()) {
-        // La máscara de color puede traer restos de las columnas vecinas en las
-        // filas de arriba y abajo (el recorte es más ancho que la columna). Se
-        // deja solo la banda central de tinta con un margen blanco pequeño, lo
-        // que además estabiliza los signos finales.
-        QImage coloredCrop = colored;
-        const int maskW = colored.width();
-        const int maskH = colored.height();
-        QVector<int> rowInk(maskH, 0);
-        int maxRowInk = 0;
-        for (int y = 0; y < maskH; ++y) {
-            const uchar *line = colored.constScanLine(y);
-            for (int x = 0; x < maskW; ++x) {
-                if (line[x] < 128)
-                    ++rowInk[y];
-            }
-            maxRowInk = std::max(maxRowInk, rowInk.at(y));
-        }
-        if (maxRowInk >= 8) {
-            const int rowLimit = std::max(2, maxRowInk * 3 / 10);
-            const int center = maskH / 2;
-            int top = center;
-            int bottom = center;
-            while (top > 0
-                   && (rowInk.at(top - 1) >= rowLimit
-                       || (top > 1 && rowInk.at(top - 2) >= rowLimit)))
-                --top;
-            while (bottom + 1 < maskH
-                   && (rowInk.at(bottom + 1) >= rowLimit
-                       || (bottom + 2 < maskH && rowInk.at(bottom + 2) >= rowLimit)))
-                ++bottom;
-            top = std::max(0, top - 2);
-            bottom = std::min(maskH - 1, bottom + 2);
-            const int bandH = bottom - top + 1;
-            if (bandH >= 8 && bandH < maskH) {
-                const int padX = std::max(2, bandH / 6);
-                const int padY = std::max(4, bandH / 3);
-                coloredCrop = QImage(maskW + 2 * padX, bandH + 2 * padY,
-                                     QImage::Format_Grayscale8);
-                coloredCrop.fill(255);
-                for (int y = 0; y < bandH; ++y) {
-                    const uchar *source = colored.constScanLine(top + y);
-                    uchar *target = coloredCrop.scanLine(padY + y);
-                    std::copy(source, source + maskW, target + padX);
-                }
-            }
-        }
-        const LineReading candidate = readLine(coloredCrop, language);
-        if (qEnvironmentVariableIsSet("ET_OCR_DEBUG"))
-            fprintf(stderr, "OCREENH colored=[%s] %.2f\n",
-                    qUtf8Printable(candidate.recognition.text),
-                    candidate.recognition.confidence);
-        const QString text = candidate.recognition.text.trimmed();
-        if (candidate.recognition.ok && !text.isEmpty()
-            && countLetters(text) >= countLetters(best.recognition.text)) {
-            const bool moreLetters =
-                countLetters(text) > countLetters(best.recognition.text);
-            const double margin = moreLetters ? -0.08 : 0.06;
-            // Mismas letras y solo cambia el signo final: la máscara limpia
-            // suele ver mejor el punto chino que el recorte original.
-            const QString bestTrim = best.recognition.text.trimmed();
-            const bool finalMarkFix = !moreLetters && text.size() > 1
-                && text.size() == bestTrim.size()
-                && text.left(text.size() - 1) == bestTrim.left(bestTrim.size() - 1)
-                && text.endsWith(QChar(0x3002))
-                && (bestTrim.endsWith(QChar(0xFF01)) || bestTrim.endsWith(QLatin1Char('!')));
-            if (candidate.recognition.confidence >= best.recognition.confidence + margin
-                || (finalMarkFix
-                    && candidate.recognition.confidence >= best.recognition.confidence - 0.02)
-                || (best.recognition.confidence < 0.6
-                    && candidate.recognition.confidence >= 0.6))
-                best = candidate;
-        }
-    }
-    // Texto negro con un trazo de color encima (círculo rojo, subrayado) o un
-    // fondo de globo de color: se quita el color y se queda la tinta neutra.
-    const QImage neutral = neutralInkBinary(crop);
-    if (!neutral.isNull()) {
-        const LineReading candidate = readLine(neutral, language);
-        const QString text = candidate.recognition.text.trimmed();
-        if (candidate.recognition.ok && !text.isEmpty()
-            && countLetters(text) >= countLetters(best.recognition.text)) {
-            const bool moreLetters =
-                countLetters(text) > countLetters(best.recognition.text);
-            const double margin = moreLetters ? -0.08 : 0.05;
-            if (candidate.recognition.confidence >= best.recognition.confidence + margin)
-                best = candidate;
-        }
     }
     return best;
 }
@@ -2563,77 +1569,9 @@ OcrResponse OnnxOcrPlugin::detect(const OcrRequest &request)
     if (!report(tr("Detectando regiones"), 0, 1))
         return cancelledResponse();
     phase.restart();
-    // Imagen muy estrecha (tira de 93 px, viñeta pequeña): el detector no ve
-    // los glifos de 8-10 px. Se detecta sobre una copia ampliada 2x y las
-    // cajas vuelven a las coordenadas originales.
-    QImage detectionImage = request.image;
-    double detectionScale = 1.0;
-    {
-        const int minSide = std::min(request.image.width(), request.image.height());
-        const int maxSide = std::max(request.image.width(), request.image.height());
-        if (minSide < 128 && maxSide <= 1600) {
-            detectionScale = 2.0;
-            detectionImage = request.image.scaled(request.image.width() * 2,
-                                                  request.image.height() * 2,
-                                                  Qt::IgnoreAspectRatio,
-                                                  Qt::SmoothTransformation);
-        }
-    }
-    auto scaleBack = [detectionScale](QVector<QRectF> &list) {
-        if (detectionScale == 1.0)
-            return;
-        for (QRectF &rect : list)
-            rect = QRectF(rect.x() / detectionScale, rect.y() / detectionScale,
-                          rect.width() / detectionScale, rect.height() / detectionScale);
-    };
     QVector<double> boxAngles;
-    QVector<QRectF> boxes = m_detector.detect(detectionImage, &boxAngles);
-    scaleBack(boxes);
+    QVector<QRectF> boxes = m_detector.detect(request.image, &boxAngles);
     mergeSameLineBoxes(&boxes, &boxAngles);
-    // Rótulos de color sobre fondo oscuro: en gris apenas hay contraste. Se
-    // hace una pasada de detección sobre la máscara de tinta de color y se
-    // añaden las cajas que no estaban ya.
-    {
-        double colorInk = 0.0;
-        const QImage colorMask = coloredDetectionMask(request.image, &colorInk);
-        if (!colorMask.isNull()) {
-            const QImage small = request.image.scaled(64, 64, Qt::IgnoreAspectRatio,
-                                                      Qt::SmoothTransformation)
-                                     .convertToFormat(QImage::Format_RGB32);
-            qint64 lumSum = 0;
-            for (int y = 0; y < small.height(); ++y) {
-                const QRgb *line = reinterpret_cast<const QRgb *>(small.constScanLine(y));
-                for (int x = 0; x < small.width(); ++x) {
-                    const QRgb p = line[x];
-                    lumSum += (qRed(p) * 77 + qGreen(p) * 150 + qBlue(p) * 29) >> 8;
-                }
-            }
-            const qint64 lumCount = static_cast<qint64>(small.width()) * small.height();
-            const bool darkPage = lumCount > 0 && lumSum / lumCount < 110;
-            if (darkPage) {
-                QVector<double> colorAngles;
-                const QVector<QRectF> colorBoxes = m_detector.detect(colorMask, &colorAngles);
-                for (const QRectF &candidate : colorBoxes) {
-                    if (candidate.width() < 8.0 || candidate.height() < 8.0)
-                        continue;
-                    bool covered = false;
-                    for (const QRectF &existing : boxes) {
-                        const QRectF shared = existing.intersected(candidate);
-                        if (!shared.isEmpty()
-                            && shared.width() * shared.height()
-                                   > candidate.width() * candidate.height() * 0.5) {
-                            covered = true;
-                            break;
-                        }
-                    }
-                    if (!covered) {
-                        boxes.append(candidate);
-                        boxAngles.append(0.0);
-                    }
-                }
-            }
-        }
-    }
     // Segunda pasada con la imagen girada: una columna vertical de japonés o
     // chino solo se ve bien como línea horizontal. Solo se queda lo que de
     // verdad es una columna y no repite una línea ya detectada.
@@ -2659,36 +1597,17 @@ OcrResponse OnnxOcrPlugin::detect(const OcrRequest &request)
         }
         rotatedNeeded = tallBoxes > 0 || boxes.size() < 6;
     }
-    if (rotatedNeeded) {
-        rotated = m_detector.detectRotated(detectionImage);
-        scaleBack(rotated);
-    }
-    const bool debugTargets = qEnvironmentVariableIsSet("ET_OCR_DEBUG");
-    if (debugTargets) {
-        for (int i = 0; i < boxes.size(); ++i)
-            fprintf(stderr, "OCRDET box %d x=%.0f y=%.0f %.0fx%.0f a=%.1f\n", i + 1,
-                    boxes.at(i).x(), boxes.at(i).y(), boxes.at(i).width(),
-                    boxes.at(i).height(), boxAngles.value(i, 0.0));
-        for (int i = 0; i < rotated.size(); ++i)
-            fprintf(stderr, "OCRDET rot %d x=%.0f y=%.0f %.0fx%.0f\n", i + 1,
-                    rotated.at(i).x(), rotated.at(i).y(), rotated.at(i).width(),
-                    rotated.at(i).height());
-    }
+    if (rotatedNeeded)
+        rotated = m_detector.detectRotated(request.image);
 
     QVector<QRectF> columns;
     for (const QRectF &box : rotated) {
         if (box.height() < box.width() * 1.2)
             continue;
         // Una caja girada cubierta por una línea horizontal no es una columna:
-        // es el mismo texto visto al revés. Un fragmento alto y estrecho del
-        // detector directo no tapa la columna: es parte de la misma columna, y
-        // descontarlo hacía perder columnas cortas ("何？", "この空間") o el
-        // final de una columna ("くーん!!") que el detector directo partió en
-        // trozos apilados.
+        // es el mismo texto visto al revés.
         double covered = 0.0;
         for (const QRectF &other : boxes) {
-            if (other.height() > other.width() * 0.8)
-                continue;
             const QRectF shared = other.intersected(box);
             if (!shared.isEmpty())
                 covered += shared.width() * shared.height();
@@ -2699,16 +1618,15 @@ OcrResponse OnnxOcrPlugin::detect(const OcrRequest &request)
         // La caja es más ancha que la columna: se ajusta a la tinta del tramo
         // central para no leer también la columna vecina.
         const QRect tightened = columnCropRect(request.image, box.toAlignedRect());
-        if (tightened.height() < 18 || tightened.width() < 6)
+        if (tightened.height() < 40 || tightened.width() < 8)
             continue;
 
         for (const QRect &piece : splitColumns(request.image, tightened)) {
             const QRectF rect(piece);
-            if (rect.height() < 18.0 || rect.width() < 6.0)
+            if (rect.height() < 40.0 || rect.width() < 8.0)
                 continue;
-            // Una columna de verdad es más alta que ancha. Las franjas casi
-            // cuadradas son trozos de dibujo que el giro confunde; las columnas
-            // cortas de dos glifos ("何？") también pasan.
+            // Una columna de verdad es mucho más alta que ancha. Las franjas
+            // casi cuadradas son trozos de dibujo que el giro confunde.
             if (rect.height() < rect.width() * 1.8)
                 continue;
 
@@ -2728,22 +1646,12 @@ OcrResponse OnnxOcrPlugin::detect(const OcrRequest &request)
             if (inside)
                 continue;
 
-            // La misma columna vista dos veces: se une. El solape se mide
-            // entre este par, no contra la columna más cercana de la lista: con
-            // una sola medida compartida, una columna ancha de una zona se
-            // fusionaba con otras lejanas y salía un bloque que abarcaba medio
-            // cartel.
+            // La misma columna vista dos veces: se une.
             bool duplicate = false;
-            const double rectArea = rect.width() * rect.height();
             for (QRectF &other : columns) {
-                const double otherArea = other.width() * other.height();
-                const double minArea = std::min(otherArea, rectArea);
-                if (minArea <= 0.0)
-                    continue;
-                const QRectF overlap = other.intersected(rect);
-                const double overlapArea =
-                    overlap.isEmpty() ? 0.0 : overlap.width() * overlap.height();
-                if (overlapArea / minArea > 0.8) {
+                const double minArea = std::min(other.width() * other.height(),
+                                                rect.width() * rect.height());
+                if (minArea > 0.0 && shared / minArea > 0.8) {
                     other = other.united(rect);
                     duplicate = true;
                     break;
@@ -2752,12 +1660,6 @@ OcrResponse OnnxOcrPlugin::detect(const OcrRequest &request)
             if (!duplicate)
                 columns.append(rect);
         }
-    }
-    if (debugTargets) {
-        for (int i = 0; i < columns.size(); ++i)
-            fprintf(stderr, "OCRDET precol %d x=%.0f y=%.0f %.0fx%.0f\n", i + 1,
-                    columns.at(i).x(), columns.at(i).y(), columns.at(i).width(),
-                    columns.at(i).height());
     }
     // Columnas que se pisan: el detector devolvió dos ventanas del mismo globo
     // y una lee también la tinta de la vecina. Se vuelven a separar sobre la
@@ -2787,12 +1689,6 @@ OcrResponse OnnxOcrPlugin::detect(const OcrRequest &request)
             break;
     }
 
-    if (debugTargets) {
-        for (int i = 0; i < columns.size(); ++i)
-            fprintf(stderr, "OCRDET col %d x=%.0f y=%.0f %.0fx%.0f\n", i + 1,
-                    columns.at(i).x(), columns.at(i).y(), columns.at(i).width(),
-                    columns.at(i).height());
-    }
     // Orden de lectura de columnas: de derecha a izquierda y, dentro de cada
     // columna, de arriba abajo. Es el orden en que se lee el chino y el japonés
     // vertical, y el que se espera al revisar los bloques numerados.
@@ -2911,13 +1807,9 @@ OcrResponse OnnxOcrPlugin::detect(const OcrRequest &request)
                 if (covered)
                     continue;
             }
-            // La columna girada NO se recorta con textCropRect: en el recorte
-            // horizontal esa función quita filas (alto de la letra), pero aquí
-            // las filas son el ancho de la columna y separan radicales del mismo
-            // glifo: recortarlas cortaba "别" en "易" y "お" en un trazo. El
-            // recorte de la columna ya viene ajustado por columnCropRect.
             QImage turned = request.image.copy(cropRect)
                                 .transformed(QTransform().rotate(-90), Qt::SmoothTransformation);
+            turned = turned.copy(textCropRect(turned, turned.rect()));
             crop = turned;
 
         } else {
@@ -2943,8 +1835,9 @@ OcrResponse OnnxOcrPlugin::detect(const OcrRequest &request)
             columnIndexes.append(index);
     }
     auto turnColumn = [&request](const QRect &rect) {
-        return request.image.copy(rect).transformed(QTransform().rotate(-90),
-                                                    Qt::SmoothTransformation);
+        QImage turned = request.image.copy(rect).transformed(QTransform().rotate(-90),
+                                                             Qt::SmoothTransformation);
+        return turned.copy(textCropRect(turned, turned.rect()));
     };
     auto inkRatio = [&request](int left, int right, int top, int bottom) {
         const QRect area = QRect(QPoint(left, top), QPoint(right, bottom)) & request.image.rect();
@@ -3011,34 +1904,8 @@ OcrResponse OnnxOcrPlugin::detect(const OcrRequest &request)
         if (!line.valid)
             return;
         LineReading reading = readLine(line.crop, request.language);
-        bool tryEnhanced = !reading.recognition.ok || reading.recognition.confidence < 0.6;
-        // Rótulo con relleno claro y contorno: la lectura directa puede salir
-        // con confianza media pero equivocada ("RMFAN" por "I'M FLYING!?").
-        // Solo se prueba si el recorte tiene de verdad tinta clara interior,
-        // tinta de color o un fondo de color. Una columna vertical o texto CJK de
-        // confianza media también entra: una letra fina a 48 px sale segura y
-        // equivocada.
-        if (!tryEnhanced && reading.recognition.confidence < 0.9
-            && (!lightFillBinary(line.crop).isNull()
-                || !coloredInkBinary(line.crop).isNull()
-                || !neutralInkBinary(line.crop).isNull()
-                || (line.vertical && reading.recognition.confidence < 0.85)))
-            tryEnhanced = true;
-        if (tryEnhanced)
+        if (!reading.recognition.ok || reading.recognition.confidence < 0.6)
             reading = readEnhanced(line.crop, request.language, reading);
-        // En automático, una columna vertical casi siempre es CJK aun cuando el
-        // modelo la lea como letras latinas sueltas ("caa" por «何!?»). Se
-        // prueba el modelo CJK como japonés y se queda si trae CJK de verdad.
-        if (line.vertical && request.language.startsWith(QLatin1String("auto"))
-            && !containsHangul(reading.recognition.text)
-            && (!containsCjk(reading.recognition.text)
-                || reading.recognition.confidence < 0.8)) {
-            const LineReading alt = readLine(line.crop, QStringLiteral("ja"));
-            if (alt.recognition.ok && containsCjk(alt.recognition.text)
-                && !containsHangul(alt.recognition.text)
-                && alt.recognition.confidence > reading.recognition.confidence + 0.04)
-                reading = alt;
-        }
         readings[index] = reading;
     };
     if (pendingLines >= 6 && workers > 1) {
@@ -3286,10 +2153,6 @@ OcrResponse OnnxOcrPlugin::detect(const OcrRequest &request)
         addPhase(inferenceMs);
         const Recognition &recognition = reading.recognition;
         QString text = recognition.text.simplified();
-        if (qEnvironmentVariableIsSet("ET_OCR_DEBUG"))
-            fprintf(stderr, "OCRLINE %dx [%dx%d %dx%d] conf=%.2f raw=[%s]\n", boxIndex,
-                    cropRect.x(), cropRect.y(), cropRect.width(), cropRect.height(),
-                    recognition.confidence, qUtf8Printable(text));
         if (!recognition.ok)
             continue;
         if (text.isEmpty() || recognition.confidence < kMinimumConfidence) {
@@ -3298,26 +2161,15 @@ OcrResponse OnnxOcrPlugin::detect(const OcrRequest &request)
         }
 
         // Reconstruye los espacios de una línea latina reconociendo cada palabra.
-        // Se intenta cuando la línea no tiene espacios, cuando hay dígitos
-        // dudosos o cuando la tinta muestra más palabras separadas que espacios
-        // en el texto (el modelo pega palabras: «THELABELSAYS»). Solo se acepta
-        // si al quitar los espacios la unión coincide con la línea completa y
-        // añade separaciones; así no se inventan huecos dentro de una palabra.
-        // Una palabra reconocida aislada también corrige dígitos que en realidad
-        // son letras (la S dibujada como 5, la I como 1).
-        if (text.size() >= 3 && hasOnlyLatinScript(text)) {
+        // Solo se acepta si al quitar los espacios la unión coincide con la línea
+        // completa; así no se inventan separaciones dentro de una palabra. Una
+        // palabra reconocida aislada también corrige dígitos que en realidad son
+        // letras (la S dibujada como 5, la I como 1).
+        if ((!text.contains(QLatin1Char(' ')) || hasConfusableDigits(text))
+            && text.size() >= 3 && hasOnlyLatinScript(text)) {
             const QVector<WordSegment> segments = splitWords(ocrCrop);
             addPhase(preprocessMs);
-            const bool gluedWords = segments.size() > countSpaces(text) + 1;
-            const bool ocrDebug = qEnvironmentVariableIsSet("ET_OCR_DEBUG");
-            if (ocrDebug) {
-                fprintf(stderr, "OCRDBG line=[%s] size=%dx%d segments=%d spaces=%d glued=%d\n",
-                        qUtf8Printable(text), ocrCrop.width(), ocrCrop.height(),
-                        static_cast<int>(segments.size()), countSpaces(text), gluedWords ? 1 : 0);
-            }
-            if (segments.size() >= 2
-                && (!text.contains(QLatin1Char(' ')) || hasConfusableDigits(text)
-                    || gluedWords)) {
+            if (segments.size() >= 2) {
                 QStringList words;
                 bool reliable = true;
                 for (const WordSegment &segment : segments) {
@@ -3334,16 +2186,11 @@ OcrResponse OnnxOcrPlugin::detect(const OcrRequest &request)
                         reliable = false;
                         break;
                     }
-                    if (ocrDebug)
-                        fprintf(stderr, "OCRDBG   seg=%d..%d word=[%s]\n", segment.left,
-                                segment.right, qUtf8Printable(wordText));
                     words.append(wordText);
                 }
                 addPhase(inferenceMs);
                 if (reliable && !words.isEmpty()) {
-                    QString joined = joinWordsKeepingPunctuation(text, words);
-                    if (joined.isEmpty())
-                        joined = words.join(QLatin1Char(' '));
+                    const QString joined = words.join(QLatin1Char(' '));
                     QString compactJoined = joined;
                     compactJoined.remove(QLatin1Char(' '));
                     QString compactLine = text;
@@ -3367,48 +2214,10 @@ OcrResponse OnnxOcrPlugin::detect(const OcrRequest &request)
                         }
                         return changed;
                     }();
-                    // Si la línea ya traía algún espacio, solo se añaden
-                    // separaciones cuando las letras no cambian: así una línea
-                    // correcta como «A CERTAIN...» no se reescribe por partir
-                    // los puntos en otro trazo.
-                    const bool hadSpaces = text.contains(QLatin1Char(' '));
-                    const bool sameLetters =
-                        compactJoined.compare(compactLine, Qt::CaseInsensitive) == 0;
-                    if (onlyDigitsFixed
-                        || (editDistance(compactJoined, compactLine) <= tolerance
-                            && countSpaces(joined) > countSpaces(text)
-                            && (!hadSpaces || sameLetters))) {
-                        if (ocrDebug)
-                            fprintf(stderr, "OCRDBG   accepted joined=[%s] digits=%d\n",
-                                    qUtf8Printable(joined), onlyDigitsFixed ? 1 : 0);
+                    if (onlyDigitsFixed || editDistance(compactJoined, compactLine) <= tolerance)
                         text = joined;
-                    } else if (ocrDebug) {
-                        fprintf(stderr, "OCRDBG   rejected joined=[%s] dist=%d\n",
-                                qUtf8Printable(joined),
-                                editDistance(compactJoined, compactLine));
-                    }
                 }
             }
-        }
-
-        // Signo pegado a la palabra siguiente: el modelo omite a veces el
-        // espacio después de coma, exclamación o interrogación («AW,THANKS»).
-        // Se separa solo si hay una letra a cada lado, para no tocar URLs,
-        // cifras ni signos seguidos.
-        {
-            QString spaced;
-            spaced.reserve(text.size() + 4);
-            for (int index = 0; index < text.size(); ++index) {
-                const QChar ch = text.at(index);
-                spaced.append(ch);
-                if (!QStringLiteral(",;:!?").contains(ch))
-                    continue;
-                if (index == 0 || !text.at(index - 1).isLetter())
-                    continue;
-                if (index + 1 < text.size() && text.at(index + 1).isLetter())
-                    spaced.append(QLatin1Char(' '));
-            }
-            text = spaced;
         }
 
         text = fixShapeDigits(text);
@@ -3440,12 +2249,6 @@ OcrResponse OnnxOcrPlugin::detect(const OcrRequest &request)
             if (!sign.isNull())
                 text.append(sign);
         }
-        // El relleno de color engorda el punto final y el modelo lo lee como
-        // «！»; si la tinta del último trazo es una mota baja, es «。».
-        if (containsCjk(text) && !containsHangul(text)
-            && (text.endsWith(QChar(0xFF01)) || text.endsWith(QLatin1Char('!')))
-            && trailingInkIsSmallDot(ocrCrop))
-            text.back() = QChar(0x3002);
 
         // Una columna girada solo se acepta si el texto la confirma. En una
         // página latina el detector girado también devuelve franjas del dibujo,
@@ -3454,30 +2257,12 @@ OcrResponse OnnxOcrPlugin::detect(const OcrRequest &request)
             continue;
 
         // Un solo signo de puntuación es una mancha del dibujo, no un rótulo:
-        // sin letra ni cifra no hay nada que traducir.
-        const int letters = countLetters(text);
-        const int digits = countDigits(text);
-        if (letters + digits == 0 && text.size() <= 1)
+        // sin letra ni cifra no hay nada que traducir. Lo mismo vale para una
+        // marca suelta con una letra y poca confianza.
+        const int meaningful = countLetters(text) + countDigits(text);
+        if (meaningful == 0 && text.size() <= 1)
             continue;
-        // Una letra suelta («I», «n», «A», «I•»): el punto o signo que la
-        // acompaña no la convierte en texto. Es un fragmento del dibujo o de la
-        // firma, y una sola letra no permite reconocer una tipografía. En CJK y
-        // hangul sí es una frase corta válida («何？», «왜??»): se conserva si
-        // lleva un signo además de la letra.
-        const bool singleCjkWithSign = letters == 1 && digits == 0 && containsCjk(text)
-            && text.size() > 1;
-        if (letters == 1 && digits == 0 && !singleCjkWithSign)
-            continue;
-        // Una cifra suelta («0», «4.») solo cuenta como texto si el modelo
-        // está seguro: el icono de una firma o una marca del dibujo salen con
-        // confianza baja (41-67 %), mientras que un número real (el «1» de
-        // una portada) sale al 99 %. Los emoticonos («<3») no son una cifra
-        // suelta y se conservan.
-        if (digits == 1 && letters == 0 && recognition.confidence < 0.8)
-            continue;
-        // Marca diminuta de dos caracteres («cY»): ruido del dibujo. Los
-        // rótulos pequeños de verdad (cuerpo 17-20 px) tienen más letras.
-        if (letters + digits <= 2 && cropRect.height() <= 18 && cropRect.width() <= 48)
+        if (meaningful < 2 && recognition.confidence < 0.5)
             continue;
 
         // Otras lecturas de la misma línea para que el usuario elija. Solo se
@@ -3534,23 +2319,9 @@ OcrResponse OnnxOcrPlugin::detect(const OcrRequest &request)
             if (shared.isEmpty())
                 continue;
             const double sharedArea = shared.width() * shared.height();
-            const bool innerVertical = response.regions.at(i).vertical;
-            const bool outerVertical = response.regions.at(j).vertical;
             if (sharedArea > innerArea * 0.8
                 && outer.width() * outer.height() > innerArea) {
-                // Una columna vertical de verdad no se borra por un fragmento
-                // horizontal que el detector directo dejó encima; al revés, el
-                // fragmento sobra dentro de la columna.
-                if (innerVertical && !outerVertical)
-                    continue;
                 response.regions.remove(i);
-                break;
-            }
-            if (innerVertical != outerVertical && sharedArea > innerArea * 0.6) {
-                if (outerVertical)
-                    response.regions.remove(i);
-                else
-                    response.regions.remove(j);
                 break;
             }
             // Dos bloques casi iguales sobre el mismo texto: se queda el que
@@ -3598,12 +2369,7 @@ OcrResponse OnnxOcrPlugin::detect(const OcrRequest &request)
         if (verticalCount * 10 >= response.regions.size() * 6) {
             std::stable_sort(response.regions.begin(), response.regions.end(),
                              [](const DetectedRegion &a, const DetectedRegion &b) {
-                                 // Tolerancia proporcional al ancho de la columna:
-                                 // dos columnas juntas (14-20 px) se distinguen a
-                                 // pocos píxeles; con 20 fijos salían desordenadas.
-                                 const double tolerance = std::max(
-                                     2.0, std::min(a.rect.width(), b.rect.width()) * 0.5);
-                                 if (std::abs(a.rect.left() - b.rect.left()) > tolerance)
+                                 if (std::abs(a.rect.left() - b.rect.left()) > 20.0)
                                      return a.rect.left() > b.rect.left();
                                  return a.rect.top() < b.rect.top();
                              });

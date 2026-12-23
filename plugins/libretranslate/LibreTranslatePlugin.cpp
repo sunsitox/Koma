@@ -1,7 +1,5 @@
 #include "LibreTranslatePlugin.h"
 
-#include "../common/SceneContext.h"
-
 #include <QEventLoop>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -84,16 +82,20 @@ TranslationResponse LibreTranslatePlugin::translate(const TranslationRequest &re
     const QUrl url(endpoint + QStringLiteral("/translate"));
     const QString apiKey = request.config.value(QStringLiteral("apiKey")).toString();
 
-    // La escena se manda como un solo texto con saltos de línea: el servidor
-    // la traduce entera, con su contexto, y devuelve una línea por frase. Las
-    // frases anteriores de la escena van delante y se descartan al leer.
-    const auto translateChunk = [&](const QStringList &texts, const QStringList &contextLines,
-                                    QStringList *translated, QString *error) {
-        const QStringList units = freetranslate::sentenceTexts(texts);
-        const QString combined =
-            freetranslate::withContext(contextLines, freetranslate::joinTexts(units));
+    // Traduce un grupo de frases en una sola petición. `q` puede ser una lista
+    // y la respuesta llega en el mismo orden; un servidor antiguo devuelve una
+    // sola cadena, y entonces se pide frase por frase.
+    const auto translateChunk = [&](const QStringList &texts, QStringList *translated,
+                                    QString *error) {
         QJsonObject payload;
-        payload.insert(QStringLiteral("q"), combined);
+        if (texts.size() == 1) {
+            payload.insert(QStringLiteral("q"), texts.first());
+        } else {
+            QJsonArray batch;
+            for (const QString &text : texts)
+                batch.append(text);
+            payload.insert(QStringLiteral("q"), batch);
+        }
         payload.insert(QStringLiteral("source"),
                        request.sourceLanguage.isEmpty() ? QStringLiteral("auto") : request.sourceLanguage);
         payload.insert(QStringLiteral("target"), request.targetLanguage);
@@ -138,18 +140,20 @@ TranslationResponse LibreTranslatePlugin::translate(const TranslationRequest &re
 
         const QJsonObject object = QJsonDocument::fromJson(body).object();
         const QJsonValue value = object.value(QStringLiteral("translatedText"));
-        QString single;
         if (value.isArray()) {
             const QJsonArray array = value.toArray();
-            if (array.size() != 1) {
-                *error = tr("El servidor devolvió %1 traducciones para 1 texto.")
-                             .arg(array.size());
+            if (array.size() != texts.size()) {
+                *error = tr("El servidor devolvió %1 traducciones para %2 frases.")
+                             .arg(array.size())
+                             .arg(texts.size());
                 return false;
             }
-            single = array.at(0).toString();
-        } else {
-            single = value.toString();
+            for (const QJsonValue &translation : array)
+                translated->append(translation.toString());
+            return true;
         }
+
+        const QString single = value.toString();
         if (single.isEmpty()) {
             QString detail = object.value(QStringLiteral("error")).toString();
             if (detail.isEmpty())
@@ -157,39 +161,11 @@ TranslationResponse LibreTranslatePlugin::translate(const TranslationRequest &re
             *error = tr("Respuesta inesperada del servidor de traducción: %1").arg(detail);
             return false;
         }
-        QStringList unitLines;
-        if (!freetranslate::splitTranslatedLines(single, contextLines.size(), units.size(),
-                                                 &unitLines)
-            || !freetranslate::distributeSceneLines(unitLines, texts, translated)) {
-            *error = tr("El servidor no devolvió una línea por frase.");
-            return false;
-        }
+        translated->append(single);
         return true;
-    };
-    const auto translateWithContext = [&](const QStringList &texts,
-                                          const QStringList &contextLines, QStringList *out,
-                                          QString *error) {
-        if (translateChunk(texts, contextLines, out, error))
-            return true;
-        // Si el texto con contexto descoloca la respuesta, se reintenta sin él.
-        if (!contextLines.isEmpty() && translateChunk(texts, {}, out, error))
-            return true;
-        // Último recurso: una frase por petición.
-        if (texts.size() > 1) {
-            out->clear();
-            for (const QString &text : texts) {
-                QStringList one;
-                if (!translateChunk({text}, {}, &one, error))
-                    return false;
-                out->append(one.first());
-            }
-            return true;
-        }
-        return false;
     };
 
     int completed = 0;
-    QStringList sent;
     for (int start = 0; start < request.items.size(); start += kBatchSize) {
         if (!report(tr("Traduciendo"), completed, request.items.size()))
             return cancelledResponse();
@@ -199,10 +175,25 @@ TranslationResponse LibreTranslatePlugin::translate(const TranslationRequest &re
         for (int i = start; i < end; ++i)
             texts.append(request.items.at(i).second);
 
-        const QStringList contextLines = freetranslate::sceneContext(request, sent);
         QStringList translated;
         QString error;
-        if (!translateWithContext(texts, contextLines, &translated, &error)) {
+        bool ok = translateChunk(texts, &translated, &error);
+        // Servidor sin soporte de listas: se pide una frase cada vez.
+        if (!ok && texts.size() > 1) {
+            translated.clear();
+            ok = true;
+            for (const QString &text : texts) {
+                QString singleError;
+                QStringList one;
+                if (!translateChunk({text}, &one, &singleError)) {
+                    ok = false;
+                    error = singleError;
+                    break;
+                }
+                translated.append(one.first());
+            }
+        }
+        if (!ok) {
             response.error = error;
             return response;
         }
@@ -214,7 +205,6 @@ TranslationResponse LibreTranslatePlugin::translate(const TranslationRequest &re
 
         for (int i = 0; i < texts.size(); ++i)
             response.translations.insert(request.items.at(start + i).first, translated.at(i));
-        sent.append(texts);
         completed = end;
         if (!report(tr("Traduciendo"), completed, request.items.size()))
             return cancelledResponse();

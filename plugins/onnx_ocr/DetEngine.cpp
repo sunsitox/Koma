@@ -1,7 +1,5 @@
 #include "DetEngine.h"
 
-#include "LightFill.h"
-
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -602,23 +600,12 @@ QVector<QRectF> DetEngine::refineOverviewRegions(const QImage &image,
         if (area.width() < 16 || area.height() < 16)
             continue;
         // Sin ampliar: la vista general ya demostró que el texto es lo bastante
-        // grande. Si el área pasa de una baldosa, se reduce hasta que quepa
-        // entera: partirla en dos baldosas cortaba los rótulos grandes por la
-        // mitad ("I'M FLYING!?" perdía el final).
-        QImage crop = image.copy(area);
-        double factor = 1.0;
-        const int cropSide = std::max(crop.width(), crop.height());
-        if (cropSide > kTileMaxSide) {
-            factor = static_cast<double>(kTileMaxSide) / cropSide;
-            crop = crop.scaled(std::max(8, int(std::lround(crop.width() * factor))),
-                               std::max(8, int(std::lround(crop.height() * factor))),
-                               Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-        }
+        // grande. Ampliar aquí partiría las letras grandes en trozos.
         const int targetSide =
-            std::min(std::max(crop.width(), crop.height()), kTileMaxSide);
+            std::min(std::max(area.width(), area.height()), kTileMaxSide);
         QVector<double> localAngles;
         const QVector<QRectF> local =
-            detectTiles(crop, targetSide, &localAngles);
+            detectTiles(image.copy(area), targetSide, &localAngles);
         if (local.isEmpty()) {
             bool duplicate = false;
             for (const QRectF &existing : result) {
@@ -640,64 +627,11 @@ QVector<QRectF> DetEngine::refineOverviewRegions(const QImage &image,
         QVector<LocalBox> localBoxes;
         for (int line = 0; line < local.size(); ++line) {
             QRectF box = local.at(line);
-            if (factor != 1.0)
-                box = QRectF(box.x() / factor, box.y() / factor,
-                             box.width() / factor, box.height() / factor);
             box.translate(area.topLeft());
             box = box.intersected(imageBounds);
             if (box.width() < 7.0 || box.height() < 5.0)
                 continue;
             localBoxes.append({box, localAngles.value(line, 0.0)});
-        }
-        // Rótulo con relleno blanco y contorno grueso: el detector normal lo
-        // parte en letras sueltas o lo pierde ("HELP!" salía como "E"). Se
-        // repite la detección sobre la máscara de tinta clara interior, que
-        // deja las letras limpias sobre blanco. Solo si la detección normal
-        // cubre poco de la región, para no gastar una pasada en texto normal.
-        double largestArea = 0.0;
-        for (const LocalBox &box : localBoxes)
-            largestArea = std::max(largestArea, box.rect.width() * box.rect.height());
-        if (localBoxes.isEmpty() || largestArea < region.width() * region.height() * 0.35) {
-            QImage maskSource = image.copy(area);
-            double maskFactor = 1.0;
-            const int fullSide = std::max(maskSource.width(), maskSource.height());
-            if (fullSide > kTileMaxSide) {
-                maskFactor = static_cast<double>(kTileMaxSide) / fullSide;
-                maskSource = maskSource.scaled(
-                    std::max(8, int(std::lround(maskSource.width() * maskFactor))),
-                    std::max(8, int(std::lround(maskSource.height() * maskFactor))),
-                    Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-            }
-            const QImage mask = et::detail::lightFillBinary(maskSource);
-            if (!mask.isNull()) {
-                QVector<double> maskAngles;
-                const QVector<QRectF> found = detectFull(mask, &maskAngles);
-                for (int index = 0; index < found.size(); ++index) {
-                    const QRect maskRect = found.at(index).toAlignedRect().intersected(mask.rect());
-                    if (maskRect.width() < 12 || maskRect.height() < 8)
-                        continue;
-                    // Un globo blanco entero se vuelve una mancha negra maciza:
-                    // no es texto. Las letras ocupan una parte pequeña de su caja.
-                    qint64 ink = 0;
-                    for (int y = maskRect.top(); y <= maskRect.bottom(); ++y) {
-                        const uchar *row = mask.constScanLine(y);
-                        for (int x = maskRect.left(); x <= maskRect.right(); ++x)
-                            ink += row[x] < 128 ? 1 : 0;
-                    }
-                    const double density = double(ink) / (maskRect.width() * maskRect.height());
-                    if (density > 0.65)
-                        continue;
-                    QRectF box = found.at(index);
-                    if (maskFactor != 1.0)
-                        box = QRectF(box.x() / maskFactor, box.y() / maskFactor,
-                                     box.width() / maskFactor, box.height() / maskFactor);
-                    box.translate(area.topLeft());
-                    box = box.intersected(imageBounds);
-                    if (box.width() < 20.0 || box.height() < 10.0)
-                        continue;
-                    localBoxes.append({box, maskAngles.value(index, 0.0)});
-                }
-            }
         }
         // El detector a veces parte una línea por un signo ("patreon.com" y
         // "MrMelted"): se vuelven a unir las cajas de la misma línea.

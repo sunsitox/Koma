@@ -1,7 +1,6 @@
 #include "GoogleTranslatePlugin.h"
 
 #include "../common/FreeTranslateHttp.h"
-#include "../common/SceneContext.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -55,11 +54,8 @@ TranslationResponse GoogleTranslatePlugin::translate(const TranslationRequest &r
                         : configured);
 
     // Un texto con saltos de línea devuelve una línea traducida por frase; si
-    // el servidor no los conserva, se pide frase por frase. Las frases
-    // anteriores de la escena viajan delante y se descartan al leer la
-    // respuesta: el motor las usa como contexto de las que sí se traducen.
-    const auto translateChunk = [&](const QStringList &texts, const QStringList &contextLines,
-                                    QStringList *out, QString *error) {
+    // el servidor no los conserva, se pide frase por frase.
+    const auto translateChunk = [&](const QStringList &texts, QStringList *out, QString *error) {
         QUrl url = base;
         QUrlQuery query;
         query.addQueryItem(QStringLiteral("client"), QStringLiteral("gtx"));
@@ -70,11 +66,8 @@ TranslationResponse GoogleTranslatePlugin::translate(const TranslationRequest &r
         query.addQueryItem(QStringLiteral("dt"), QStringLiteral("t"));
         url.setQuery(query);
 
-        const QStringList units = freetranslate::sentenceTexts(texts);
-        QStringList payload = contextLines;
-        payload.append(units);
         const QByteArray body = QByteArrayLiteral("q=")
-                                + QUrl::toPercentEncoding(payload.join(QLatin1Char('\n')));
+                                + QUrl::toPercentEncoding(texts.join(QLatin1Char('\n')));
         int status = 0;
         const QByteArray data = freetranslate::request(
             url, false, body,
@@ -99,30 +92,17 @@ TranslationResponse GoogleTranslatePlugin::translate(const TranslationRequest &r
                 translated += parts.at(0).toString();
         }
         const QStringList lines = translated.split(QLatin1Char('\n'));
-        if (lines.size() != payload.size()) {
+        if (lines.size() != texts.size()) {
             *error = tr("Google devolvió %1 líneas para %2 frases.")
                          .arg(lines.size())
-                         .arg(payload.size());
+                         .arg(texts.size());
             return false;
         }
-        const QStringList unitLines = lines.mid(contextLines.size());
-        if (!freetranslate::distributeSceneLines(unitLines, texts, out)) {
-            *error = tr("Google no devolvió una línea por frase.");
-            return false;
-        }
+        *out = lines;
         return true;
-    };
-    const auto translateWithContext = [&](const QStringList &texts,
-                                          const QStringList &contextLines, QStringList *out,
-                                          QString *error) {
-        if (translateChunk(texts, contextLines, out, error))
-            return true;
-        // Si el contexto descoloca las líneas, se reintenta sin él.
-        return !contextLines.isEmpty() && translateChunk(texts, {}, out, error);
     };
 
     int completed = 0;
-    QStringList sent;
     for (int start = 0; start < request.items.size();) {
         if (!report(completed, request.items.size())) {
             response.cancelled = true;
@@ -142,10 +122,9 @@ TranslationResponse GoogleTranslatePlugin::translate(const TranslationRequest &r
             ++end;
         }
 
-        const QStringList contextLines = freetranslate::sceneContext(request, sent);
         QStringList translated;
         QString error;
-        bool ok = translateWithContext(texts, contextLines, &translated, &error);
+        bool ok = translateChunk(texts, &translated, &error);
         if (!ok && texts.size() > 1) {
             // Sin soporte de líneas: una frase por petición.
             translated.clear();
@@ -153,7 +132,7 @@ TranslationResponse GoogleTranslatePlugin::translate(const TranslationRequest &r
             for (const QString &text : texts) {
                 QString singleError;
                 QStringList one;
-                if (!translateWithContext({text}, contextLines, &one, &singleError)) {
+                if (!translateChunk({text}, &one, &singleError)) {
                     ok = false;
                     error = singleError;
                     break;
@@ -173,7 +152,6 @@ TranslationResponse GoogleTranslatePlugin::translate(const TranslationRequest &r
         }
         for (int i = 0; i < texts.size(); ++i)
             response.translations.insert(request.items.at(start + i).first, translated.at(i));
-        sent.append(texts);
         completed = end;
         start = end;
     }
