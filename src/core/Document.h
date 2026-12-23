@@ -76,6 +76,7 @@ public:
     void setBlockText(int index, const QString &text, bool userEdited = true);
     void setBlockTranslation(int index, const QString &text, bool userEdited = true);
     void setBlockStatus(int index, BlockStatus status);
+    void setBlockScene(int index, int scene);
     void setBlockFonts(int index, const QVector<FontCandidate> &candidates);
 
     /// Mueve un bloque a otra posición del orden de lectura.
@@ -89,11 +90,22 @@ public:
     /// `requestedTexts` guarda el texto que tenía cada bloque al pedir la
     /// traducción: una respuesta cuya entrada ya cambió se descarta.
     TranslationApplyResult applyTranslations(const QHash<QString, QString> &translations,
-                                              const QHash<QString, QString> &requestedTexts = {});
+                                              const QHash<QString, QString> &requestedTexts = {},
+                                              bool force = false);
 
     /// Texto que se traduce: la transcripción vigente de cada bloque útil.
     QVector<QPair<QString, QString>> translationItems() const;
     QString contextSummary() const;
+
+    /// Escenas presentes, en el orden en que aparecen sus primeros bloques.
+    QVector<int> sceneNumbers() const;
+    /// Número de escena más alto (al menos 1).
+    int maxScene() const;
+    /// Bloques útiles de una escena, en orden de lectura.
+    QVector<QPair<QString, QString>> translationItemsForScene(int scene) const;
+    /// Textos de los bloques anteriores de la misma escena, para usarlos como
+    /// contexto al traducir uno concreto.
+    QStringList sceneContextBefore(int scene, const QString &blockId) const;
 
     /// Reordena por orden de lectura aproximado (filas y luego columnas).
     void sortBlocksInReadingOrder();

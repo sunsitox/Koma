@@ -217,6 +217,10 @@
         <translation>Ninguna se parece lo suficiente; este es el conjunto más cercano.</translation>
     </message>
     <message>
+        <source>Se muestran los %1 mejores de %2; aumenta la cantidad en Ajustes → Tipografías.</source>
+        <translation>Se muestran los %1 mejores de %2; aumenta la cantidad en Ajustes → Tipografías.</translation>
+    </message>
+    <message>
         <source>Original del cómic</source>
         <translation>Original del cómic</translation>
     </message>
@@ -665,6 +669,42 @@
         <source>Editar</source>
         <translation>Editar</translation>
     </message>
+    <message>
+        <source>Escena</source>
+        <translation>Escena</translation>
+    </message>
+    <message>
+        <source>Escena %1</source>
+        <translation>Escena %1</translation>
+    </message>
+    <message>
+        <source>Los bloques de la misma escena se traducen juntos y usan las frases anteriores como contexto.</source>
+        <translation>Los bloques de la misma escena se traducen juntos y usan las frases anteriores como contexto.</translation>
+    </message>
+    <message>
+        <source>Nueva escena para este bloque</source>
+        <translation>Nueva escena para este bloque</translation>
+    </message>
+    <message>
+        <source>Asigna el bloque a una escena nueva: se traduce con los bloques que tengan ese mismo número de escena.</source>
+        <translation>Asigna el bloque a una escena nueva: se traduce con los bloques que tengan ese mismo número de escena.</translation>
+    </message>
+    <message>
+        <source>Selecciona un bloque para asignarle una escena.</source>
+        <translation>Selecciona un bloque para asignarle una escena.</translation>
+    </message>
+    <message>
+        <source>Bloque %1 en la escena %2. Los bloques de la misma escena se traducen juntos.</source>
+        <translation>Bloque %1 en la escena %2. Los bloques de la misma escena se traducen juntos.</translation>
+    </message>
+    <message>
+        <source>Bloque %1 en la escena %2.</source>
+        <translation>Bloque %1 en la escena %2.</translation>
+    </message>
+    <message>
+        <source>El traductor no devolvió ninguna traducción.</source>
+        <translation>El traductor no devolvió ninguna traducción.</translation>
+    </message>
 </context>
 <context>
     <name>OnlineFonts</name>
@@ -1065,6 +1105,18 @@ Ejecuta: py -3 tools/fetch_ocr_deps.py</translation>
     <message>
         <source>Cambios aplicados.</source>
         <translation>Cambios aplicados.</translation>
+    </message>
+    <message>
+        <source>Resultados del comparador</source>
+        <translation>Resultados del comparador</translation>
+    </message>
+    <message>
+        <source>Cantidad de resultados:</source>
+        <translation>Cantidad de resultados:</translation>
+    </message>
+    <message>
+        <source>Se muestran solo los mejores resultados del comparador. De fábrica son 5; súbelo hasta 20 si quieres ver más alternativas.</source>
+        <translation>Se muestran solo los mejores resultados del comparador. De fábrica son 5; súbelo hasta 20 si quieres ver más alternativas.</translation>
     </message>
 </context>
 <context>

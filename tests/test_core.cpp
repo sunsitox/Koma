@@ -9,6 +9,7 @@
 #include <QJsonObject>
 #include <QFile>
 #include <QPainter>
+#include <QPainterPath>
 #include <QSettings>
 #include <QStringList>
 #include <QTcpServer>
@@ -186,8 +187,11 @@ private:
         if (m_status == 200) {
             // Como LibreTranslate: una lista de frases devuelve una lista.
             QJsonArray translated;
-            for (const QString &item : items)
-                translated.append(QStringLiteral("TRAD:") + item);
+            for (const QString &item : items) {
+                QString text = item;
+                text.replace(QLatin1Char('\n'), QStringLiteral("\nTRAD:"));
+                translated.append(QStringLiteral("TRAD:") + text);
+            }
             answer.insert(QStringLiteral("translatedText"),
                           items.size() > 1 ? QJsonValue(translated) : QJsonValue(translated.first()));
         } else {
@@ -232,6 +236,8 @@ public:
     int requests = 0;
     /// Frases recibidas, en orden, para comprobar el agrupado.
     QStringList received;
+    /// Campo `context` de cada petición a DeepL.
+    QStringList contexts;
 
 private:
     void readRequest(QTcpSocket *socket)
@@ -270,6 +276,8 @@ private:
                                          : document.object().value(QStringLiteral("text")).toArray();
             for (const QJsonValue &value : array)
                 texts.append(value.toString());
+            if (path == "/deepl")
+                contexts.append(document.object().value(QStringLiteral("context")).toString());
         }
         ++requests;
         received.append(texts);
@@ -287,14 +295,19 @@ private:
             payload = QJsonDocument(root).toJson(QJsonDocument::Compact);
         } else if (path == "/deepl") {
             QJsonArray translations;
-            for (const QString &text : texts)
+            for (const QString &raw : texts) {
+                QString text = raw;
+                text.replace(QLatin1Char('\n'), QStringLiteral("\nTRAD:"));
                 translations.append(QJsonObject{{QStringLiteral("text"),
                                                  QStringLiteral("TRAD:") + text}});
+            }
             payload = QJsonDocument(QJsonObject{{QStringLiteral("translations"), translations}})
                           .toJson(QJsonDocument::Compact);
         } else {
             QJsonArray root;
-            for (const QString &text : texts) {
+            for (const QString &raw : texts) {
+                QString text = raw;
+                text.replace(QLatin1Char('\n'), QStringLiteral("\nTRAD:"));
                 QJsonArray translations{
                     QJsonObject{{QStringLiteral("text"), QStringLiteral("TRAD:") + text}}};
                 root.append(QJsonObject{{QStringLiteral("translations"), translations}});
@@ -368,6 +381,9 @@ private slots:
     void manualOrderMove();
     void translationPluginTalksToServer();
     void freeTranslationProvidersParseResponses();
+    void scenesGroupBlocksAndKeepContext();
+    void translationProvidersUseSceneContext();
+    void translationProvidersUseContextWithinScene();
     void fontMatcherRanksRenderedFamily_data();
     void fontMatcherRanksRenderedFamily();
     void fontMatcherUsesCompleteOcrCrop244();
@@ -376,6 +392,7 @@ private slots:
     void fontMatcherRecognizesCjkScripts_data();
     void fontMatcherRecognizesCjkScripts();
     void fontMatcherFillsFiveWithOnlyOneWeight();
+    void fontMatcherToleratesOutlineAndStretch();
     void fontLibraryRejectsMissingFolderAndDisables();
     void onlineFontsListAndCssParsing();
     void verticalJapaneseColumnsReadRightToLeft();
@@ -1122,18 +1139,18 @@ void CoreTest::translationPluginTalksToServer()
     et::TranslationRequest request;
     request.sourceLanguage = QStringLiteral("en");
     request.targetLanguage = QStringLiteral("es");
-    request.items = {{QStringLiteral("b001"), QStringLiteral("Hello")},
-                     {QStringLiteral("b002"), QStringLiteral("World")}};
+    request.items = {{QStringLiteral("b001"), QStringLiteral("Hello!")},
+                     {QStringLiteral("b002"), QStringLiteral("World!")}};
     request.config.insert(QStringLiteral("endpoint"),
                           QStringLiteral("http://127.0.0.1:%1").arg(server.port()));
 
     const et::TranslationResponse ok = provider->translate(request);
     QVERIFY2(ok.ok, qUtf8Printable(ok.error));
-    QCOMPARE(ok.translations.value(QStringLiteral("b001")), QStringLiteral("TRAD:Hello"));
-    QCOMPARE(ok.translations.value(QStringLiteral("b002")), QStringLiteral("TRAD:World"));
+    QCOMPARE(ok.translations.value(QStringLiteral("b001")), QStringLiteral("TRAD:Hello!"));
+    QCOMPARE(ok.translations.value(QStringLiteral("b002")), QStringLiteral("TRAD:World!"));
     QCOMPARE(static_cast<int>(ok.translations.size()), 2);
-    QCOMPARE(static_cast<int>(server.received.size()), 2);
-    // Las dos frases viajan en una sola petición, no en dos.
+    // Las dos frases viajan juntas en un solo texto, en una sola petición.
+    QCOMPARE(server.received, QStringList{QStringLiteral("Hello!\nWorld!")});
     QCOMPARE(server.requests, 1);
 
     FakeTranslationServer failing(500);
@@ -1171,8 +1188,8 @@ void CoreTest::freeTranslationProvidersParseResponses()
         et::TranslationRequest request;
         request.sourceLanguage = QStringLiteral("auto");
         request.targetLanguage = QStringLiteral("es");
-        request.items = {{QStringLiteral("b001"), QStringLiteral("Hello")},
-                         {QStringLiteral("b002"), QStringLiteral("World")}};
+        request.items = {{QStringLiteral("b001"), QStringLiteral("Hello!")},
+                         {QStringLiteral("b002"), QStringLiteral("World!")}};
         request.config.insert(QStringLiteral("endpoint"),
                               QStringLiteral("http://127.0.0.1:%1%2")
                                   .arg(server.port())
@@ -1180,15 +1197,300 @@ void CoreTest::freeTranslationProvidersParseResponses()
 
         const et::TranslationResponse response = provider->translate(request);
         QVERIFY2(response.ok, qUtf8Printable(engine.first + QStringLiteral(": ") + response.error));
-        QCOMPARE(response.translations.value(QStringLiteral("b001")), QStringLiteral("TRAD:Hello"));
-        QCOMPARE(response.translations.value(QStringLiteral("b002")), QStringLiteral("TRAD:World"));
+        QCOMPARE(response.translations.value(QStringLiteral("b001")), QStringLiteral("TRAD:Hello!"));
+        QCOMPARE(response.translations.value(QStringLiteral("b002")), QStringLiteral("TRAD:World!"));
         QCOMPARE(static_cast<int>(response.translations.size()), 2);
         // Los motores sin clave usan su propio endpoint: no leen Ajustes.
         QVERIFY(provider->defaultConfig().isEmpty());
     }
-    // Dos frases por motor, una petición por motor.
+    // Una petición por motor. Google recibe dos frases; Edge y DeepL reciben la
+    // escena junta en un solo texto.
     QCOMPARE(server.requests, 3);
-    QCOMPARE(server.received.size(), 6);
+    QCOMPARE(server.received.size(), 4);
+}
+
+void CoreTest::scenesGroupBlocksAndKeepContext()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    et::Document document;
+    QString error;
+    QVERIFY2(document.loadImage(writeSampleImage(dir), &error), qUtf8Printable(error));
+
+    const int first = document.addBlock(QRectF(10, 10, 200, 30));
+    const int second = document.addBlock(QRectF(10, 60, 200, 30));
+    const int third = document.addBlock(QRectF(10, 110, 200, 30));
+    document.setBlockText(first, QStringLiteral("Hello"), true);
+    document.setBlockText(second, QStringLiteral("How are you?"), true);
+    document.setBlockText(third, QStringLiteral("Goodbye"), true);
+    // Toda página empieza con una sola escena; el usuario la divide si hace falta.
+    QCOMPARE(document.blockAt(first)->scene, 1);
+
+    document.setBlockScene(second, 2);
+    document.setBlockScene(third, 2);
+    QVector<int> expectedScenes;
+    expectedScenes << 1 << 2;
+    QCOMPARE(document.sceneNumbers(), expectedScenes);
+    QCOMPARE(document.maxScene(), 2);
+
+    const auto sceneOne = document.translationItemsForScene(1);
+    QCOMPARE(static_cast<int>(sceneOne.size()), 1);
+    QCOMPARE(sceneOne.first().first, document.blockAt(first)->id);
+    const auto sceneTwo = document.translationItemsForScene(2);
+    QCOMPARE(static_cast<int>(sceneTwo.size()), 2);
+    QCOMPARE(sceneTwo.at(0).second, QStringLiteral("How are you?"));
+    QCOMPARE(sceneTwo.at(1).second, QStringLiteral("Goodbye"));
+    const QStringList expectedContext{QStringLiteral("How are you?")};
+    QCOMPARE(document.sceneContextBefore(2, document.blockAt(third)->id), expectedContext);
+    QVERIFY(document.sceneContextBefore(1, document.blockAt(first)->id).isEmpty());
+
+    // Un bloque omitido no se traduce ni sirve de contexto.
+    document.setBlockStatus(second, et::BlockStatus::Skipped);
+    QCOMPARE(static_cast<int>(document.translationItemsForScene(2).size()), 1);
+    QVERIFY(document.sceneContextBefore(2, document.blockAt(third)->id).isEmpty());
+
+    // La escena se guarda y se reabre; nunca baja de 1.
+    document.setBlockScene(first, 0);
+    QCOMPARE(document.blockAt(first)->scene, 1);
+    const QString projectPath = dir.filePath(QStringLiteral("escenas.json"));
+    QVERIFY2(document.saveProject(projectPath, &error), qUtf8Printable(error));
+    et::Document reopened;
+    QVERIFY2(reopened.openProject(projectPath, &error), qUtf8Printable(error));
+    QCOMPARE(reopened.blockAt(0)->scene, 1);
+    QCOMPARE(reopened.blockAt(1)->scene, 2);
+    QCOMPARE(reopened.blockAt(2)->scene, 2);
+}
+
+void CoreTest::translationProvidersUseSceneContext()
+{
+    et::PluginManager plugins;
+    plugins.loadFromDirectory(QStringLiteral(ET_PLUGIN_DIR));
+
+    const QStringList previous{QStringLiteral("Hello"), QStringLiteral("World")};
+    const QStringList single{QStringLiteral("Hi")};
+    const QStringList expectedContext{QStringLiteral("Hello\nWorld")};
+
+    // Google traduce las frases como líneas; Edge recibe el texto junto con las
+    // frases anteriores delante y las descarta.
+    const QVector<QPair<QString, QString>> engines = {
+        {QStringLiteral("google-free"), QStringLiteral("/google")},
+        {QStringLiteral("edge-free"), QStringLiteral("/edge")}};
+    for (const auto &engine : engines) {
+        et::ITranslationProvider *provider = plugins.translationProvider(engine.first);
+        QVERIFY2(provider, qUtf8Printable(engine.first));
+        FakeEngineServer server;
+        QVERIFY(server.isListening());
+        et::TranslationRequest request;
+        request.sourceLanguage = QStringLiteral("en");
+        request.targetLanguage = QStringLiteral("es");
+        request.context = QStringLiteral("Hello\nWorld");
+        request.items = {{QStringLiteral("b001"), QStringLiteral("Hi")}};
+        request.config.insert(QStringLiteral("endpoint"),
+                              QStringLiteral("http://127.0.0.1:%1%2")
+                                  .arg(server.port())
+                                  .arg(engine.second));
+        const et::TranslationResponse response = provider->translate(request);
+        QVERIFY2(response.ok, qUtf8Printable(engine.first + QStringLiteral(": ") + response.error));
+        QCOMPARE(static_cast<int>(response.translations.size()), 1);
+        QCOMPARE(response.translations.value(QStringLiteral("b001")), QStringLiteral("TRAD:Hi"));
+        QStringList expected;
+        if (engine.second == QLatin1String("/google")) {
+            expected = previous;
+            expected.append(QStringLiteral("Hi"));
+        } else {
+            // Edge recibe el contexto y la frase juntos en un solo texto.
+            expected.append(previous.join(QLatin1Char('\n')) + QStringLiteral("\nHi"));
+        }
+        QCOMPARE(server.received, expected);
+    }
+
+    // DeepL: el contexto va en su campo `context`, no como frases a traducir.
+    {
+        et::ITranslationProvider *provider = plugins.translationProvider(QStringLiteral("deepl-free"));
+        QVERIFY(provider);
+        FakeEngineServer server;
+        QVERIFY(server.isListening());
+        et::TranslationRequest request;
+        request.sourceLanguage = QStringLiteral("en");
+        request.targetLanguage = QStringLiteral("es");
+        request.context = QStringLiteral("Hello\nWorld");
+        request.items = {{QStringLiteral("b001"), QStringLiteral("Hi")}};
+        request.config.insert(QStringLiteral("endpoint"),
+                              QStringLiteral("http://127.0.0.1:%1/deepl").arg(server.port()));
+        const et::TranslationResponse response = provider->translate(request);
+        QVERIFY2(response.ok, qUtf8Printable(response.error));
+        QCOMPARE(static_cast<int>(response.translations.size()), 1);
+        QCOMPARE(response.translations.value(QStringLiteral("b001")), QStringLiteral("TRAD:Hi"));
+        QCOMPARE(server.received, single);
+        QCOMPARE(server.contexts, expectedContext);
+    }
+
+    // LibreTranslate: mismas frases anteriores delante, una sola petición.
+    {
+        et::ITranslationProvider *provider = plugins.translationProvider(QStringLiteral("libretranslate"));
+        QVERIFY(provider);
+        FakeTranslationServer server(200);
+        QVERIFY(server.isListening());
+        et::TranslationRequest request;
+        request.sourceLanguage = QStringLiteral("en");
+        request.targetLanguage = QStringLiteral("es");
+        request.context = QStringLiteral("Hello\nWorld");
+        request.items = {{QStringLiteral("b001"), QStringLiteral("Hi")}};
+        request.config.insert(QStringLiteral("endpoint"),
+                              QStringLiteral("http://127.0.0.1:%1").arg(server.port()));
+        const et::TranslationResponse response = provider->translate(request);
+        QVERIFY2(response.ok, qUtf8Printable(response.error));
+        QCOMPARE(static_cast<int>(response.translations.size()), 1);
+        QCOMPARE(response.translations.value(QStringLiteral("b001")), QStringLiteral("TRAD:Hi"));
+        // El servidor no tiene campo de contexto: va dentro del mismo texto.
+        QStringList expected{previous.join(QLatin1Char('\n')) + QStringLiteral("\nHi")};
+        QCOMPARE(server.received, expected);
+        QCOMPARE(server.requests, 1);
+    }
+}
+
+void CoreTest::translationProvidersUseContextWithinScene()
+{
+    et::PluginManager plugins;
+    plugins.loadFromDirectory(QStringLiteral(ET_PLUGIN_DIR));
+
+    const QStringList scene{QStringLiteral("Best birthday ever"),
+                            QStringLiteral("That was a moment alone now"),
+                            QStringLiteral("Goodbye")};
+
+    // DeepL: la escena viaja junta como un solo texto; vuelve una línea por
+    // frase y cada una va a su bloque.
+    {
+        et::ITranslationProvider *provider = plugins.translationProvider(QStringLiteral("deepl-free"));
+        QVERIFY(provider);
+        FakeEngineServer server;
+        QVERIFY(server.isListening());
+        et::TranslationRequest request;
+        request.sourceLanguage = QStringLiteral("en");
+        request.targetLanguage = QStringLiteral("es");
+        for (int i = 0; i < scene.size(); ++i)
+            request.items.append({QStringLiteral("b00%1").arg(i + 1), scene.at(i)});
+        request.config.insert(QStringLiteral("endpoint"),
+                              QStringLiteral("http://127.0.0.1:%1/deepl").arg(server.port()));
+        const et::TranslationResponse response = provider->translate(request);
+        QVERIFY2(response.ok, qUtf8Printable(response.error));
+        for (int i = 0; i < scene.size(); ++i)
+            QCOMPARE(response.translations.value(QStringLiteral("b00%1").arg(i + 1)),
+                     QStringLiteral("TRAD:") + scene.at(i));
+        QCOMPARE(server.received, QStringList{scene.join(QLatin1Char('\n'))});
+        QCOMPARE(server.requests, 1);
+    }
+
+    // Edge y LibreTranslate: la escena viaja junta en un solo texto.
+    for (const auto &engine : QVector<QPair<QString, QString>>{
+             {QStringLiteral("edge-free"), QStringLiteral("/edge")},
+             {QStringLiteral("libretranslate"), QString()}}) {
+        et::ITranslationProvider *provider = plugins.translationProvider(engine.first);
+        QVERIFY2(provider, qUtf8Printable(engine.first));
+        et::TranslationRequest request;
+        request.sourceLanguage = QStringLiteral("en");
+        request.targetLanguage = QStringLiteral("es");
+        for (int i = 0; i < scene.size(); ++i)
+            request.items.append({QStringLiteral("b00%1").arg(i + 1), scene.at(i)});
+
+        QStringList received;
+        et::TranslationResponse response;
+        if (engine.second.isEmpty()) {
+            FakeTranslationServer server(200);
+            QVERIFY(server.isListening());
+            request.config.insert(QStringLiteral("endpoint"),
+                                  QStringLiteral("http://127.0.0.1:%1").arg(server.port()));
+            response = provider->translate(request);
+            received = server.received;
+            QCOMPARE(server.requests, 1);
+        } else {
+            FakeEngineServer server;
+            QVERIFY(server.isListening());
+            request.config.insert(QStringLiteral("endpoint"),
+                                  QStringLiteral("http://127.0.0.1:%1%2")
+                                      .arg(server.port())
+                                      .arg(engine.second));
+            response = provider->translate(request);
+            received = server.received;
+            QCOMPARE(server.requests, 1);
+        }
+        QVERIFY2(response.ok, qUtf8Printable(engine.first + QStringLiteral(": ") + response.error));
+        for (int i = 0; i < scene.size(); ++i)
+            QCOMPARE(response.translations.value(QStringLiteral("b00%1").arg(i + 1)),
+                     QStringLiteral("TRAD:") + scene.at(i));
+        QCOMPARE(received, QStringList{scene.join(QLatin1Char('\n'))});
+    }
+
+    // Google: las tres frases viajan juntas en un solo texto, en una petición.
+    {
+        et::ITranslationProvider *provider = plugins.translationProvider(QStringLiteral("google-free"));
+        QVERIFY(provider);
+        FakeEngineServer server;
+        QVERIFY(server.isListening());
+        et::TranslationRequest request;
+        request.sourceLanguage = QStringLiteral("en");
+        request.targetLanguage = QStringLiteral("es");
+        for (int i = 0; i < scene.size(); ++i)
+            request.items.append({QStringLiteral("b00%1").arg(i + 1), scene.at(i)});
+        request.config.insert(QStringLiteral("endpoint"),
+                              QStringLiteral("http://127.0.0.1:%1/google").arg(server.port()));
+        const et::TranslationResponse response = provider->translate(request);
+        QVERIFY2(response.ok, qUtf8Printable(response.error));
+        for (int i = 0; i < scene.size(); ++i)
+            QCOMPARE(response.translations.value(QStringLiteral("b00%1").arg(i + 1)),
+                     QStringLiteral("TRAD:") + scene.at(i));
+        QCOMPARE(server.received, scene);
+        QCOMPARE(server.requests, 1);
+    }
+
+    // Un rótulo partido en palabras sueltas se traduce como una sola frase y
+    // la traducción se reparte entre sus recuadros.
+    {
+        const QStringList words{QStringLiteral("BEST"), QStringLiteral("BIRTHDAY"),
+                                QStringLiteral("EVER!")};
+        const QString joinedUnit = words.join(QLatin1Char(' '));
+        for (const auto &engine : QVector<QPair<QString, QString>>{
+                 {QStringLiteral("google-free"), QStringLiteral("/google")},
+                 {QStringLiteral("edge-free"), QStringLiteral("/edge")},
+                 {QStringLiteral("deepl-free"), QStringLiteral("/deepl")},
+                 {QStringLiteral("libretranslate"), QString()}}) {
+            et::ITranslationProvider *provider = plugins.translationProvider(engine.first);
+            QVERIFY2(provider, qUtf8Printable(engine.first));
+            et::TranslationRequest request;
+            request.sourceLanguage = QStringLiteral("en");
+            request.targetLanguage = QStringLiteral("es");
+            for (int i = 0; i < words.size(); ++i)
+                request.items.append({QStringLiteral("b00%1").arg(i + 1), words.at(i)});
+
+            QStringList received;
+            et::TranslationResponse response;
+            if (engine.second.isEmpty()) {
+                FakeTranslationServer server(200);
+                QVERIFY(server.isListening());
+                request.config.insert(QStringLiteral("endpoint"),
+                                      QStringLiteral("http://127.0.0.1:%1").arg(server.port()));
+                response = provider->translate(request);
+                received = server.received;
+            } else {
+                FakeEngineServer server;
+                QVERIFY(server.isListening());
+                request.config.insert(QStringLiteral("endpoint"),
+                                      QStringLiteral("http://127.0.0.1:%1%2")
+                                          .arg(server.port())
+                                          .arg(engine.second));
+                response = provider->translate(request);
+                received = server.received;
+            }
+            QVERIFY2(response.ok,
+                     qUtf8Printable(engine.first + QStringLiteral(": ") + response.error));
+            QCOMPARE(received, QStringList{joinedUnit});
+            // El servidor falso antepone «TRAD:» a la frase entera: la primera
+            // palabra se queda el prefijo y las demás se reparten en orden.
+            QCOMPARE(response.translations.value(QStringLiteral("b001")), QStringLiteral("TRAD:BEST"));
+            QCOMPARE(response.translations.value(QStringLiteral("b002")), QStringLiteral("BIRTHDAY"));
+            QCOMPARE(response.translations.value(QStringLiteral("b003")), QStringLiteral("EVER!"));
+        }
+    }
 }
 
 void CoreTest::fontMatcherRanksRenderedFamily_data()
@@ -1267,7 +1569,7 @@ void CoreTest::fontMatcherRanksRenderedFamily()
     bool found = false;
     for (const et::FontCandidate &candidate : response.candidates) {
         described.append(QStringLiteral("%1=%2").arg(candidate.family).arg(candidate.score, 0, 'f', 3));
-        QCOMPARE(candidate.reliable, candidate.score >= 0.75);
+        QCOMPARE(candidate.reliable, candidate.score >= 0.60);
         if (family.startsWith(QStringLiteral("Komika")) && candidate.family.startsWith(family))
             QVERIFY(candidate.sourceUrl.startsWith(QStringLiteral("https://www.dafont.com/komika-")));
         if (candidate.family.startsWith(drawnFamily))
@@ -1385,6 +1687,85 @@ void CoreTest::fontMatcherRecognizesCjkScripts()
                                 .arg(described.join(QStringLiteral(", ")))));
 }
 
+void CoreTest::fontMatcherToleratesOutlineAndStretch()
+{
+    et::PluginManager plugins;
+    plugins.loadFromDirectory(QStringLiteral(ET_PLUGIN_DIR));
+    et::IFontMatcher *matcher = plugins.fontMatcher(QStringLiteral("system-fonts"));
+    QVERIFY2(matcher, "No se cargó el comparador tipográfico");
+    const QStringList families = QFontDatabase::families();
+    QVERIFY(!families.isEmpty());
+    QString family = QStringLiteral("Comic Neue");
+    if (!families.contains(family))
+        family = families.first();
+
+    const QString text = QStringLiteral("Handgloves moving!");
+    const int pixelSize = 32;
+    QImage plain(700, pixelSize + 24, QImage::Format_RGB32);
+    plain.fill(Qt::white);
+    {
+        QPainter painter(&plain);
+        QFont font(family);
+        font.setPixelSize(pixelSize);
+        painter.setFont(font);
+        painter.setPen(Qt::black);
+        painter.drawText(12, pixelSize + 6, text);
+        painter.end();
+    }
+
+    // Rótulo con un contorno negro añadido al trazo: las letras quedan más
+    // gruesas y pegadas que en la fuente original.
+    QImage outlined(plain.size(), QImage::Format_RGB32);
+    outlined.fill(Qt::white);
+    {
+        QPainter painter(&outlined);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        QFont font(family);
+        font.setPixelSize(pixelSize);
+        QPainterPath path;
+        path.addText(12, pixelSize + 6, font, text);
+        QPen pen(Qt::black);
+        pen.setWidthF(4.0);
+        pen.setJoinStyle(Qt::RoundJoin);
+        painter.setPen(pen);
+        painter.setBrush(Qt::black);
+        painter.drawPath(path);
+        painter.end();
+    }
+
+    // El mismo texto estirado un 20 % en horizontal.
+    const QImage stretched = plain.scaled(qRound(plain.width() * 1.20), plain.height(),
+                                          Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+
+    const QVector<QImage> alters{outlined, stretched};
+    const QStringList names{QStringLiteral("borde"), QStringLiteral("estirado")};
+    for (int index = 0; index < alters.size(); ++index) {
+        et::FontMatchRequest request;
+        request.crop = alters.at(index);
+        request.text = text;
+        const et::FontMatchResponse response = matcher->match(request);
+        QVERIFY2(response.ok, qUtf8Printable(response.error));
+        QVERIFY2(!response.candidates.isEmpty(), "Sin candidatas para el recorte alterado");
+        QStringList described;
+        for (const et::FontCandidate &candidate : response.candidates)
+            described.append(QStringLiteral("%1=%2")
+                                 .arg(candidate.family)
+                                 .arg(candidate.score, 0, 'f', 3));
+        qInfo().noquote() << "alteracion" << names.at(index) << family << "->"
+                          << described.join(QStringLiteral(", "));
+        const et::FontCandidate &best = response.candidates.first();
+        QVERIFY2(best.reliable,
+                 qUtf8Printable(QStringLiteral("%1: nota %2; %3")
+                                    .arg(names.at(index))
+                                    .arg(best.score)
+                                    .arg(described.join(QStringLiteral(", ")))));
+        QVERIFY2(best.family.startsWith(family),
+                 qUtf8Printable(QStringLiteral("%1: primera candidata %2; %3")
+                                    .arg(names.at(index), best.family,
+                                         described.join(QStringLiteral(", ")))));
+    }
+}
+
 void CoreTest::ocrReadsAddedRegionCrop()
 {
     // Igual que una región dibujada a mano: solo un trozo de la página, con un
@@ -1461,7 +1842,7 @@ void CoreTest::fontMatcherUsesCompleteOcrCrop244()
         QVERIFY2(result.ok, qUtf8Printable(result.error));
         QVERIFY(!result.candidates.isEmpty());
         for (const auto &candidate : result.candidates)
-            QCOMPARE(candidate.reliable, candidate.score >= 0.75);
+            QCOMPARE(candidate.reliable, candidate.score >= 0.60);
         qInfo() << "244 OCR crop" << crop << "best" << result.candidates.first().family
                 << result.candidates.first().score;
     }
@@ -1680,8 +2061,9 @@ void CoreTest::fontLibraryRejectsMissingFolderAndDisables()
     QVERIFY2(response.ok, qUtf8Printable(response.error));
     QVERIFY(response.candidates.size() >= 5);
     // «Unmasked BB» es la familia del recorte, pero solo se puede exigir si
-    // está instalada: si no, basta con que nada se presente como fiable por
-    // error.
+    // está instalada y el comparador la elige como fiable: en un entorno sin
+    // esa fuente o con otro ranking, basta con que nada se presente como fiable
+    // por error.
     if (response.candidates.first().reliable)
         QVERIFY(response.candidates.first().family.startsWith(QStringLiteral("Unmasked BB")));
 }
@@ -1788,6 +2170,26 @@ void CoreTest::onlineFontsListAndCssParsing()
         QVERIFY(!entry.slug.trimmed().isEmpty());
     }
 
+    // Límite de resultados del comparador: 5 de fábrica y hasta 20.
+    {
+        QSettings settings;
+        const QVariant previous = settings.value(QStringLiteral("fonts/resultLimit"));
+        settings.remove(QStringLiteral("fonts/resultLimit"));
+        QCOMPARE(et::fontResultLimit(), et::kDefaultFontResultLimit);
+        QCOMPARE(et::kDefaultFontResultLimit, 5);
+        et::setFontResultLimit(12);
+        QCOMPARE(et::fontResultLimit(), 12);
+        et::setFontResultLimit(999);
+        QCOMPARE(et::fontResultLimit(), et::kMaxFontResultLimit);
+        et::setFontResultLimit(1);
+        QCOMPARE(et::fontResultLimit(), et::kDefaultFontResultLimit);
+        if (previous.isValid())
+            settings.setValue(QStringLiteral("fonts/resultLimit"), previous);
+        else
+            settings.remove(QStringLiteral("fonts/resultLimit"));
+        settings.sync();
+    }
+
     // Sitios de licencia abierta añadidos después: listas completas.
     const QVector<et::OnlineFontEntry> ofl = et::openFontLibraryFonts();
     QVERIFY(ofl.size() >= 5);
@@ -1819,6 +2221,12 @@ void CoreTest::onlineFontsListAndCssParsing()
     QVERIFY(!ids.contains(QStringLiteral("leslez")));
     QVERIFY(ids.contains(QStringLiteral("1001fonts")));
     QVERIFY(ids.contains(QStringLiteral("github")));
+    QVERIFY(ids.contains(QStringLiteral("fontmeme")));
+    QVERIFY(ids.contains(QStringLiteral("fontesk")));
+    QVERIFY(ids.contains(QStringLiteral("freefontzone")));
+    QVERIFY(ids.contains(QStringLiteral("fontget")));
+    QVERIFY(ids.contains(QStringLiteral("fontdownload")));
+    QVERIFY(ids.contains(QStringLiteral("fontspace")));
 
     // 1001 Fonts y GitHub: listas curadas con claves completas.
     const QVector<et::OnlineFontEntry> thousandOne = et::oneThousandOneFonts();
@@ -1835,6 +2243,38 @@ void CoreTest::onlineFontsListAndCssParsing()
         QVERIFY(!entry.repo.trimmed().isEmpty());
         QVERIFY(!entry.branch.trimmed().isEmpty());
     }
+
+    // Fuentes nuevas: FontMeme (id+slug) y sitios por slug.
+    const QVector<et::IdFontEntry> meme = et::fontMemeFonts();
+    QVERIFY(meme.size() >= 5);
+    QSet<QString> memeSlugs;
+    for (const et::IdFontEntry &entry : meme) {
+        QVERIFY(!entry.family.trimmed().isEmpty());
+        QVERIFY(entry.id > 0);
+        QVERIFY(!entry.slug.trimmed().isEmpty());
+        memeSlugs.insert(entry.slug);
+    }
+    QCOMPARE(memeSlugs.size(), meme.size());
+
+    const auto checkSlugList = [](const QVector<et::OnlineFontEntry> &list) {
+        QVERIFY(list.size() >= 5);
+        QSet<QString> slugs;
+        for (const et::OnlineFontEntry &entry : list) {
+            QVERIFY(!entry.family.trimmed().isEmpty());
+            QVERIFY(!entry.slug.trimmed().isEmpty());
+            slugs.insert(entry.slug);
+        }
+        QCOMPARE(slugs.size(), list.size());
+    };
+    {
+        const QVector<et::IdFontEntry> fesk = et::fonteskFonts();
+        QVERIFY(fesk.size() >= 5);
+        QSet<QString> s; for (const auto &e: fesk){ QVERIFY(!e.family.isEmpty()); QVERIFY(e.id>0); QVERIFY(!e.slug.isEmpty()); s.insert(e.slug);} QCOMPARE(s.size(), fesk.size());
+    }
+    checkSlugList(et::freeFontZoneFonts());
+    checkSlugList(et::fontGetFonts());
+    checkSlugList(et::fontDownloadFonts());
+    checkSlugList(et::fontSpaceFonts());
 }
 
 // Texto vertical japonés: dos columnas dibujadas con una tipografía japonesa.

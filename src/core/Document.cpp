@@ -287,6 +287,18 @@ void Document::setBlockStatus(int index, BlockStatus status)
     m_dirty = true;
 }
 
+void Document::setBlockScene(int index, int scene)
+{
+    TextBlock *block = blockAt(index);
+    if (!block)
+        return;
+    scene = std::max(1, scene);
+    if (block->scene == scene)
+        return;
+    block->scene = scene;
+    m_dirty = true;
+}
+
 void Document::setBlockFonts(int index, const QVector<FontCandidate> &candidates)
 {
     TextBlock *block = blockAt(index);
@@ -384,7 +396,8 @@ bool Document::moveBlock(int from, int to)
 }
 
 TranslationApplyResult Document::applyTranslations(const QHash<QString, QString> &translations,
-                                                   const QHash<QString, QString> &requestedTexts)
+                                                   const QHash<QString, QString> &requestedTexts,
+                                                   bool force)
 {
     TranslationApplyResult result;
     for (TextBlock &block : m_blocks) {
@@ -405,11 +418,12 @@ TranslationApplyResult Document::applyTranslations(const QHash<QString, QString>
         }
 
         block.suggestedTranslation = value;
-        if (block.translationEdited) {
+        if (block.translationEdited && !force) {
             ++result.keptEdited;
             continue;
         }
         block.translation = value;
+        block.translationEdited = false;
         block.status = BlockStatus::Pending;
         ++block.revision;
         ++result.applied;
@@ -446,6 +460,54 @@ QString Document::contextSummary() const
             break;
     }
     return parts.join(QStringLiteral(" | "));
+}
+
+QVector<int> Document::sceneNumbers() const
+{
+    QVector<int> scenes;
+    for (const TextBlock &block : m_blocks) {
+        const int scene = std::max(1, block.scene);
+        if (!scenes.contains(scene))
+            scenes.append(scene);
+    }
+    return scenes;
+}
+
+int Document::maxScene() const
+{
+    int maximum = 1;
+    for (const TextBlock &block : m_blocks)
+        maximum = std::max(maximum, std::max(1, block.scene));
+    return maximum;
+}
+
+QVector<QPair<QString, QString>> Document::translationItemsForScene(int scene) const
+{
+    QVector<QPair<QString, QString>> items;
+    for (const TextBlock &block : m_blocks) {
+        if (std::max(1, block.scene) != scene || block.status == BlockStatus::Skipped)
+            continue;
+        const QString text = block.text.trimmed();
+        if (text.isEmpty())
+            continue;
+        items.append({block.id, text});
+    }
+    return items;
+}
+
+QStringList Document::sceneContextBefore(int scene, const QString &blockId) const
+{
+    QStringList lines;
+    for (const TextBlock &block : m_blocks) {
+        if (block.id == blockId)
+            break;
+        if (std::max(1, block.scene) != scene || block.status == BlockStatus::Skipped)
+            continue;
+        const QString text = block.text.trimmed();
+        if (!text.isEmpty())
+            lines.append(text);
+    }
+    return lines;
 }
 
 QVector<DetectedRegion> groupLinesIntoBlocks(const QVector<DetectedRegion> &regions)

@@ -61,6 +61,12 @@ private:
     /// Modelo CJK de PP-OCRv5: chino, japonés e inglés, incluido el texto
     /// girado. Si no está, se usa el chino de PP-OCRv4 (sin kana).
     RecEngine m_recognizer;
+    /// Segundo modelo de reconocimiento (PP-OCRv4 chino, `rec.onnx`), ya
+    /// presente en models/. Se consulta como segunda opinión en líneas de
+    /// caracteres chinos: es otra red entrenada con otros datos y acierta
+    /// glifos que el modelo CJK principal confunde.
+    RecEngine m_legacyRecognizer;
+    bool m_hasLegacy = false;
     RecEngine m_latinRecognizer;   ///< PP-OCRv5 latino: acentos y alfabeto general.
     RecEngine m_englishRecognizer; ///< PP-OCRv5 inglés: apóstrofos y comillas.
     RecEngine m_koreanRecognizer;  ///< PP-OCRv5 coreano: hangul.

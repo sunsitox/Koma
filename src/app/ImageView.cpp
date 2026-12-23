@@ -328,6 +328,7 @@ void ImageView::mousePressEvent(QMouseEvent *event)
     if (!block)
         return;
     m_originalRect = block->rect;
+    emit geometryEditStarted();
     const et::OrientedBox frame = et::orientedBox(block->rect, block->polygon);
     m_originalCenter = frame.center;
     m_originalWidth = frame.width;
@@ -455,6 +456,7 @@ void ImageView::mouseReleaseEvent(QMouseEvent *event)
         || m_drag == DragMode::Rotate) {
         m_drag = DragMode::None;
         emit blockGeometryChanged(m_selected);
+        emit geometryEditFinished();
         update();
         return;
     }

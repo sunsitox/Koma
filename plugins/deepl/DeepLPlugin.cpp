@@ -1,6 +1,7 @@
 #include "DeepLPlugin.h"
 
 #include "../common/FreeTranslateHttp.h"
+#include "../common/SceneContext.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -57,24 +58,20 @@ TranslationResponse DeepLPlugin::translate(const TranslationRequest &request)
     const bool automatic = request.sourceLanguage.isEmpty()
                            || request.sourceLanguage == QLatin1String("auto");
 
-    int completed = 0;
-    for (int start = 0; start < request.items.size(); start += kBatchItems) {
-        if (!report(completed, request.items.size())) {
-            response.cancelled = true;
-            response.translations.clear();
-            return response;
-        }
-        const int end = std::min<int>(request.items.size(), start + kBatchItems);
-
-        QJsonArray texts;
-        for (int i = start; i < end; ++i)
-            texts.append(request.items.at(i).second);
-
+    // Envía una lista de textos y devuelve sus traducciones en el mismo orden.
+    // `contextLines` va en el campo propio de DeepL: no se traduce ni vuelve.
+    const auto sendTexts = [&](const QStringList &payloadTexts, const QStringList &contextLines,
+                               QStringList *translated, QString *error) {
+        QJsonArray textArray;
+        for (const QString &text : payloadTexts)
+            textArray.append(text);
         QJsonObject payload;
-        payload.insert(QStringLiteral("text"), texts);
+        payload.insert(QStringLiteral("text"), textArray);
         payload.insert(QStringLiteral("target_lang"), deepLanguage(request.targetLanguage));
         if (!automatic)
             payload.insert(QStringLiteral("source_lang"), deepLanguage(request.sourceLanguage));
+        if (!contextLines.isEmpty())
+            payload.insert(QStringLiteral("context"), contextLines.join(QLatin1Char('\n')));
 
         int status = 0;
         const QByteArray data = freetranslate::request(
@@ -86,14 +83,67 @@ TranslationResponse DeepLPlugin::translate(const TranslationRequest &request)
 
         const QJsonObject object = QJsonDocument::fromJson(data).object();
         const QJsonArray translations = object.value(QStringLiteral("translations")).toArray();
-        if (translations.size() != texts.size()) {
+        if (translations.size() != payloadTexts.size()) {
             const QString message = object.value(QStringLiteral("message")).toString();
-            if (!message.isEmpty()) {
-                response.error = tr("DeepL: %1 (HTTP %2)").arg(message).arg(status);
+            if (!message.isEmpty())
+                *error = tr("DeepL: %1 (HTTP %2)").arg(message).arg(status);
+            else
+                *error = tr("Respuesta inesperada de DeepL: %1")
+                             .arg(freetranslate::bodySummary(data));
+            return false;
+        }
+        for (const QJsonValue &translation : translations)
+            translated->append(translation.toObject().value(QStringLiteral("text")).toString());
+        return true;
+    };
+
+    int completed = 0;
+    QStringList sent;
+    for (int start = 0; start < request.items.size(); start += kBatchItems) {
+        if (!report(completed, request.items.size())) {
+            response.cancelled = true;
+            response.translations.clear();
+            return response;
+        }
+        const int end = std::min<int>(request.items.size(), start + kBatchItems);
+
+        QStringList texts;
+        for (int i = start; i < end; ++i)
+            texts.append(request.items.at(i).second);
+
+        // Las frases anteriores de la escena van en `context`. Las de este
+        // grupo viajan juntas como un solo texto con saltos de línea: DeepL lo
+        // traduce como una escena y después se reparte una línea por frase.
+        const QStringList contextLines = freetranslate::sceneContext(request, sent);
+        const QStringList units = freetranslate::sentenceTexts(texts);
+        QStringList translated;
+        QString error;
+        bool ok = false;
+        QStringList joined;
+        if (sendTexts({freetranslate::joinTexts(units)}, contextLines, &joined, &error)) {
+            QStringList unitLines;
+            if (freetranslate::splitTranslatedLines(joined.first(), 0, units.size(), &unitLines)
+                && freetranslate::distributeSceneLines(unitLines, texts, &translated)) {
+                ok = true;
             } else {
-                response.error = tr("Respuesta inesperada de DeepL: %1")
-                                     .arg(freetranslate::bodySummary(data));
+                error.clear();
             }
+        }
+        if (!ok && texts.size() > 1) {
+            // Si el texto junto no vuelve con una línea por frase, se piden
+            // las frases separadas.
+            QStringList separate;
+            QString separateError;
+            if (sendTexts(texts, contextLines, &separate, &separateError)) {
+                translated = separate;
+                ok = true;
+            } else {
+                error = separateError;
+            }
+        }
+        if (!ok) {
+            response.error = error.isEmpty() ? tr("DeepL no devolvió una línea por frase.")
+                                             : error;
             return response;
         }
 
@@ -102,11 +152,9 @@ TranslationResponse DeepLPlugin::translate(const TranslationRequest &request)
             response.translations.clear();
             return response;
         }
-        for (int i = 0; i < translations.size(); ++i) {
-            response.translations.insert(
-                request.items.at(start + i).first,
-                translations.at(i).toObject().value(QStringLiteral("text")).toString());
-        }
+        for (int i = 0; i < texts.size(); ++i)
+            response.translations.insert(request.items.at(start + i).first, translated.at(i));
+        sent.append(texts);
         completed = end;
     }
 

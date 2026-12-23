@@ -1,6 +1,7 @@
 #include "TxtExporterPlugin.h"
 
 #include <QFileInfo>
+#include <QSettings>
 #include <QStringList>
 
 namespace et {
@@ -104,7 +105,16 @@ ExportResponse TxtExporterPlugin::build(const ExportRequest &request)
             lines.append(indentText(block->translation));
 
             if (!block->fonts.isEmpty()) {
+                // Mismo límite que el panel: 5 de fábrica, ajustable hasta 20.
+                const int limit = qBound(5, QSettings()
+                                                .value(QStringLiteral("fonts/resultLimit"), 5)
+                                                .toInt(),
+                                         20);
+                int shown = 0;
                 for (const FontCandidate &candidate : block->fonts) {
+                    if (shown >= limit)
+                        break;
+                    ++shown;
                     lines.append(tr("FUENTE SUGERIDA: %1 (similitud relativa %2%)")
                                      .arg(candidate.family)
                                      .arg(qRound(candidate.score * 100.0)));

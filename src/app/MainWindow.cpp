@@ -9,6 +9,7 @@
 #include <QAction>
 #include <QCloseEvent>
 #include <QComboBox>
+#include <QDesktopServices>
 #include <QCoreApplication>
 #include <QDir>
 #include <QDragEnterEvent>
@@ -38,6 +39,7 @@
 #include <QScrollArea>
 #include <QThread>
 #include <QSettings>
+#include <QSpinBox>
 #include <QSplitter>
 #include <QStatusBar>
 #include <QTextEdit>
@@ -355,6 +357,11 @@ void MainWindow::buildActions()
 
     m_reviewAction = new QAction(tr("Marcar como revisado"), this);
     connect(m_reviewAction, &QAction::triggered, this, &MainWindow::toggleReviewed);
+
+    m_newSceneAction = new QAction(tr("Nueva escena para este bloque"), this);
+    m_newSceneAction->setToolTip(
+        tr("Asigna el bloque a una escena nueva: se traduce con los bloques que tengan ese mismo número de escena."));
+    connect(m_newSceneAction, &QAction::triggered, this, &MainWindow::newSceneForSelectedBlock);
 }
 
 void MainWindow::buildMenus()
@@ -426,7 +433,7 @@ void MainWindow::buildMenus()
     // ventana para que sus atajos sigan activos sin ocupar un menú.
     for (QAction *action : {m_addRegionAction, m_readRegionAction, m_removeBlockAction,
                             m_splitBlockAction, m_moveUpAction, m_moveDownAction,
-                            m_reviewAction})
+                            m_reviewAction, m_newSceneAction})
         addAction(action);
 
     QMenu *helpMenu = menuBar()->addMenu(tr("A&yuda"));
@@ -467,6 +474,8 @@ void MainWindow::buildMenus()
     editMenu->addAction(m_moveUpAction);
     editMenu->addAction(m_moveDownAction);
     editMenu->addAction(m_reviewAction);
+    editMenu->addSeparator();
+    editMenu->addAction(m_newSceneAction);
     editButton->setMenu(editMenu);
     toolbar->addWidget(editButton);
     toolbar->addSeparator();
@@ -550,6 +559,8 @@ void MainWindow::buildUi()
                 menu.addAction(m_moveUpAction);
                 menu.addAction(m_moveDownAction);
                 menu.addAction(m_reviewAction);
+                menu.addSeparator();
+                menu.addAction(m_newSceneAction);
                 menu.exec(m_blockList->viewport()->mapToGlobal(position));
             });
 
@@ -596,6 +607,26 @@ void MainWindow::buildUi()
     detailsLayout->addLayout(angleRow);
     connect(m_angleSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
             &MainWindow::onBlockAngleChanged);
+
+    // Escena del bloque: los bloques con el mismo número se traducen juntos y
+    // usan las frases anteriores como contexto. Editable por si la escena
+    // cambia a mitad de página.
+    auto *sceneRow = new QHBoxLayout();
+    sceneRow->setContentsMargins(0, 0, 0, 0);
+    sceneRow->setSpacing(6);
+    auto *sceneLabel = makeFieldLabel(tr("Escena"));
+    m_sceneSpin = new QSpinBox(detailsBox);
+    m_sceneSpin->setObjectName(QStringLiteral("blockSceneSpin"));
+    m_sceneSpin->setRange(1, 99);
+    m_sceneSpin->setToolTip(tr("Los bloques de la misma escena se traducen juntos y usan "
+                               "las frases anteriores como contexto."));
+    m_sceneSpin->setEnabled(false);
+    sceneRow->addWidget(sceneLabel);
+    sceneRow->addStretch(1);
+    sceneRow->addWidget(m_sceneSpin);
+    detailsLayout->addLayout(sceneRow);
+    connect(m_sceneSpin, QOverload<int>::of(&QSpinBox::valueChanged), this,
+            &MainWindow::onBlockSceneChanged);
 
     // Los dos cuadros crecen con el panel: la traducción suele ser más larga
     // que el original y antes se quedaba cortada abajo.
@@ -776,6 +807,24 @@ void MainWindow::buildUi()
         tr("Detiene el trabajo en la siguiente etapa segura."));
     statusBar()->addPermanentWidget(m_cancelButton);
     connect(m_cancelButton, &QPushButton::clicked, this, &MainWindow::cancelCurrentWork);
+
+    // Icono discreto de Ko-fi en la esquina de la barra de estado,
+    // sin texto: solo el icono de la taza.
+    auto *kofiButton = new QPushButton(this);
+    kofiButton->setObjectName(QStringLiteral("kofiButton"));
+    kofiButton->setFlat(true);
+    kofiButton->setCursor(Qt::PointingHandCursor);
+    kofiButton->setToolTip(tr("Apoyar en Ko-fi"));
+    kofiButton->setIcon(QIcon(QStringLiteral(":/icons/kofi-icon.png")));
+    kofiButton->setIconSize(QSize(20, 20));
+    kofiButton->setFixedSize(24, 24);
+    kofiButton->setStyleSheet(
+        QStringLiteral("QPushButton { border: none; background: transparent; padding: 0px; }"));
+    connect(kofiButton, &QPushButton::clicked, this, [] {
+        QDesktopServices::openUrl(QUrl(QStringLiteral("https://ko-fi.com/Y8Y6ISA5W")));
+    });
+    statusBar()->addPermanentWidget(kofiButton);
+
     statusBar()->showMessage(tr("Listo. Abre una imagen para empezar."));
 
     connect(m_view, &ImageView::blockSelected, this, &MainWindow::onBlockSelected);
@@ -919,9 +968,10 @@ void MainWindow::refreshBlockList(int selectIndex)
         const et::TextBlock *block = m_document.blockAt(i);
         if (!block)
             continue;
-        const QString label = tr("%1  %2  %3")
+        const QString label = tr("%1  %2  %3  %4")
                                   .arg(QString::number(i + 1, 10).rightJustified(2, QLatin1Char('0')),
                                        statusMark(block->status),
+                                       tr("Escena %1").arg(block->scene),
                                        shortText(block->text, 70));
         auto *item = new QListWidgetItem(label, m_blockList);
         // El texto completo y su traducción, al pasar el ratón: la fila no
@@ -977,6 +1027,11 @@ void MainWindow::refreshBlockDetails()
         m_angleSpin->setEnabled(enabled);
         m_angleSpin->setValue(block ? et::orientedBox(block->rect, block->polygon).angle : 0.0);
     }
+    if (m_sceneSpin) {
+        m_sceneSpin->setEnabled(enabled);
+        m_sceneSpin->setRange(1, qMax(99, m_document.maxScene() + 1));
+        m_sceneSpin->setValue(block ? block->scene : 1);
+    }
 
     if (!block) {
         m_originalEdit->clear();
@@ -1021,10 +1076,18 @@ void MainWindow::refreshBlockDetails()
             // 60 % ya es una muestra útil para probar en el texto, aunque no
             // llegue al 75 % que se exige para llamarla coincidencia sostenida.
             const bool firstUsable = block->fonts.first().score >= 0.60;
-            m_fontsLabel->setText(
-                firstUsable
-                    ? tr("Ordenadas por parecido de forma, no es una identificación exacta.")
-                    : tr("Ninguna se parece lo suficiente; este es el conjunto más cercano."));
+            QString heading = firstUsable
+                ? tr("Ordenadas por parecido de forma, no es una identificación exacta.")
+                : tr("Ninguna se parece lo suficiente; este es el conjunto más cercano.");
+            const int limit = et::fontResultLimit();
+            const int shown = qMin(static_cast<int>(block->fonts.size()), limit);
+            if (block->fonts.size() > shown) {
+                heading += QLatin1Char(' ')
+                    + tr("Se muestran los %1 mejores de %2; aumenta la cantidad en Ajustes → Tipografías.")
+                          .arg(shown)
+                          .arg(block->fonts.size());
+            }
+            m_fontsLabel->setText(heading);
 
             const QImage image = m_document.image();
             const QImage original = et::cropBlockRegion(image, block->rect, block->polygon, 0);
@@ -1037,9 +1100,9 @@ void MainWindow::refreshBlockDetails()
                     scaled = scaled.scaledToHeight(130, Qt::SmoothTransformation);
                 addFontPreviewRow(tr("Original del cómic"), QString(), scaled, QString(), QString());
             }
-            int rank = 0;
-            for (const et::FontCandidate &candidate : block->fonts) {
-                ++rank;
+            for (int index = 0; index < shown; ++index) {
+                const et::FontCandidate &candidate = block->fonts.at(index);
+                const int rank = index + 1;
                 const QString family = candidate.family.section(QStringLiteral(" — "), 0, 0);
                 const QString style = candidate.family.section(QStringLiteral(" — "), 1);
                 QString detail = tr("%1 · %2 %").arg(style).arg(qRound(candidate.score * 100.0));
@@ -1515,7 +1578,12 @@ void MainWindow::beginAddRegion()
 
 void MainWindow::onRegionCreated(const QRectF &imageRect)
 {
+    // La región manual hereda la escena del bloque seleccionado: si se está
+    // trabajando en una escena concreta, no cae en la escena 1 por defecto.
+    const et::TextBlock *selectedBlock = m_document.blockAt(currentIndex());
+    const int scene = selectedBlock ? selectedBlock->scene : 1;
     const int index = m_document.addBlock(imageRect);
+    m_document.setBlockScene(index, scene);
     refreshBlockList(index);
     m_view->setSelectedIndex(index);
     refreshBlockDetails();
@@ -1702,8 +1770,13 @@ void MainWindow::handleSplitBlock(const et::OcrResponse &response, const QString
         return;
     }
 
+    // Las líneas separadas siguen en la misma escena que el bloque original.
+    const int scene = m_document.blockAt(index) ? m_document.blockAt(index)->scene : 1;
     m_document.removeBlock(index);
+    const int before = m_document.count();
     const int added = m_document.applyDetectedRegions(response.regions, response.engine);
+    for (int i = before; i < m_document.count(); ++i)
+        m_document.setBlockScene(i, scene);
     m_document.sortBlocksInReadingOrder();
     refreshBlockList();
     m_view->setSelectedIndex(-1);
@@ -1849,6 +1922,39 @@ void MainWindow::toggleReviewed()
     updateWindowTitle();
 }
 
+void MainWindow::newSceneForSelectedBlock()
+{
+    const int index = currentIndex();
+    if (!m_document.blockAt(index)) {
+        statusBar()->showMessage(tr("Selecciona un bloque para asignarle una escena."), 3000);
+        return;
+    }
+    const int scene = m_document.maxScene() + 1;
+    m_document.setBlockScene(index, scene);
+    refreshBlockList(index);
+    refreshBlockDetails();
+    updateWindowTitle();
+    statusBar()->showMessage(
+        tr("Bloque %1 en la escena %2. Los bloques de la misma escena se traducen juntos.")
+            .arg(index + 1)
+            .arg(scene),
+        5000);
+}
+
+void MainWindow::onBlockSceneChanged(int scene)
+{
+    if (m_updatingUi)
+        return;
+    const int index = currentIndex();
+    const et::TextBlock *block = m_document.blockAt(index);
+    if (!block || block->scene == scene)
+        return;
+    m_document.setBlockScene(index, scene);
+    refreshBlockList(index);
+    updateWindowTitle();
+    statusBar()->showMessage(tr("Bloque %1 en la escena %2.").arg(index + 1).arg(scene), 4000);
+}
+
 void MainWindow::onOriginalEdited()
 {
     if (m_updatingUi)
@@ -1987,40 +2093,86 @@ void MainWindow::startTranslation(bool onlySelected)
         return;
     }
 
-    et::TranslationRequest request;
+    const QString source = m_sourceLangCombo->currentData().toString();
+    const QString target = m_targetLangCombo->currentData().toString();
+    const QVariantMap config = translationConfig(provider);
+
+    // Cada escena es una petición: sus líneas viajan juntas y los plugins usan
+    // las anteriores como contexto. Al traducir un solo bloque, los textos
+    // anteriores de su escena van en `context`.
+    QVector<et::TranslationRequest> requests;
     if (onlySelected) {
         const et::TextBlock *block = m_document.blockAt(currentIndex());
         if (!block || block->text.trimmed().isEmpty()) {
             statusBar()->showMessage(tr("Selecciona un bloque con texto transcrito."), 4000);
             return;
         }
+        et::TranslationRequest request;
         request.items.append({block->id, block->text.trimmed()});
+        request.context =
+            m_document.sceneContextBefore(block->scene, block->id).join(QLatin1Char('\n'));
+        requests.append(request);
     } else {
-        request.items = m_document.translationItems();
-        if (request.items.isEmpty()) {
+        for (int scene : m_document.sceneNumbers()) {
+            const auto items = m_document.translationItemsForScene(scene);
+            if (items.isEmpty())
+                continue;
+            et::TranslationRequest request;
+            request.items = items;
+            requests.append(request);
+        }
+        if (requests.isEmpty()) {
             statusBar()->showMessage(tr("No hay textos transcritos para traducir."), 5000);
             return;
         }
     }
 
-    request.sourceLanguage = m_sourceLangCombo->currentData().toString();
-    request.targetLanguage = m_targetLangCombo->currentData().toString();
-    request.context = m_document.contextSummary();
-    request.config = translationConfig(provider);
-
     auto control = std::make_shared<TaskControl>(this);
     m_taskControl = control;
-    request.control = control.get();
+    int totalItems = 0;
+    for (et::TranslationRequest &request : requests) {
+        request.sourceLanguage = source;
+        request.targetLanguage = target;
+        request.config = config;
+        request.control = control.get();
+        totalItems += request.items.size();
+    }
 
     m_pendingTranslationTexts.clear();
-    for (const auto &item : request.items)
-        m_pendingTranslationTexts.insert(item.first, item.second);
+    for (const et::TranslationRequest &request : requests)
+        for (const auto &item : request.items)
+            m_pendingTranslationTexts.insert(item.first, item.second);
 
-    setBusy(true, tr("Traduciendo %n bloque(s)…", "", request.items.size()));
-    std::thread([this, provider, request, control]() {
-        const et::TranslationResponse response = provider->translate(request);
+    setBusy(true, tr("Traduciendo %n bloque(s)…", "", totalItems));
+    std::thread([this, provider, requests, control]() {
+        et::TranslationResponse combined;
+        bool failed = false;
+        for (const et::TranslationRequest &request : requests) {
+            if (control->isCancelled()) {
+                combined.cancelled = true;
+                break;
+            }
+            const et::TranslationResponse response = provider->translate(request);
+            if (response.cancelled) {
+                combined.cancelled = true;
+                break;
+            }
+            if (!response.ok) {
+                combined.ok = false;
+                combined.error = response.error;
+                failed = true;
+                break;
+            }
+            for (auto it = response.translations.cbegin(); it != response.translations.cend(); ++it)
+                combined.translations.insert(it.key(), it.value());
+        }
+        if (!failed && !combined.cancelled) {
+            combined.ok = !combined.translations.isEmpty();
+            if (!combined.ok)
+                combined.error = tr("El traductor no devolvió ninguna traducción.");
+        }
         QMetaObject::invokeMethod(
-            this, [this, response]() { handleTranslation(response); }, Qt::QueuedConnection);
+            this, [this, combined]() { handleTranslation(combined); }, Qt::QueuedConnection);
     }).detach();
 }
 
@@ -2488,6 +2640,8 @@ void MainWindow::applySettings(const SettingsDialog &dialog)
     settings.setValue(QStringLiteral("translation/endpoint"), dialog.endpoint());
     settings.setValue(QStringLiteral("fonts/libraryDirs"),
                       dialog.fontDirectories().join(QLatin1Char(';')));
+    const int previousFontResults = et::fontResultLimit();
+    et::setFontResultLimit(dialog.fontResultLimit());
     et::setEnabledFontProviders(dialog.fontProviders());
     // La lista de sitios cambió: la próxima búsqueda vuelve a intentarlo.
     m_onlineFontsTried = false;
@@ -2497,6 +2651,8 @@ void MainWindow::applySettings(const SettingsDialog &dialog)
                                 "la clave no se guardó."));
     }
     applyFontLibrary(true);
+    if (et::fontResultLimit() != previousFontResults)
+        refreshBlockDetails();
     if (dialog.uiLanguage() != previousLanguage) {
         statusBar()->showMessage(tr("Ajustes aplicados. Reinicia la aplicación para cambiar el idioma."), 8000);
     } else {

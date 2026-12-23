@@ -32,6 +32,8 @@ public:
     QStringList extraFontDirectories() const override { return m_extraDirs; }
     int extraFontFileCount() const override { return m_extraFiles; }
     int extraFamilyCount() const override { return m_extraFamilies; }
+    void setCatalogEnabled(bool enabled) override { m_catalogEnabled = enabled; }
+    void setOnlineOnly(bool enabled) override { m_onlineOnly = enabled; }
 
 private:
     void clearExtraFonts();
@@ -68,6 +70,8 @@ private:
     bool m_scanDirty = false;
 
     QSet<QString> m_catalogFamilies;
+    bool m_catalogEnabled = true;
+    bool m_onlineOnly = false;
     QVector<int> m_extraFontIds;
     QSet<QString> m_extraFamilyNames; ///< Familias que vinieron de carpetas extra.
     QStringList m_extraDirs;

@@ -11,7 +11,7 @@
 ;     componentes» qué plugins y qué modelos de idioma quiere.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "0.2.0"
+  #define MyAppVersion "0.2.1"
 #endif
 #ifndef PayloadDir
   #define PayloadDir "..\dist\Koma-" + MyAppVersion + "-win64"
@@ -32,6 +32,8 @@ DisableProgramGroupPage=yes
 ; Instalación por usuario: no pide administrador y no toca otros perfiles.
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
+; Permite elegir la carpeta de instalación.
+DisableDirPage=no
 OutputDir=..\dist
 OutputBaseFilename=Koma-{#MyAppVersion}-win64-setup
 SetupIconFile=..\assets\app-icon.ico
@@ -43,11 +45,9 @@ Compression=lzma2/max
 SolidCompression=yes
 CloseApplications=yes
 UsePreviousAppDir=yes
-; El instalador arranca siempre en inglés, aunque Windows esté en español.
-; El español sigue disponible con /LANG=spanish.
-LanguageDetectionMethod=none
-ShowLanguageDialog=no
-UsePreviousLanguage=no
+; Muestra el diálogo para elegir idioma (inglés o español).
+ShowLanguageDialog=yes
+UsePreviousLanguage=yes
 VersionInfoVersion={#MyAppVersion}.0
 VersionInfoDescription={#MyAppName} setup
 
