@@ -93,7 +93,7 @@ struct TranslationRequest {
     QString sourceLanguage;
     QString targetLanguage;
     QVector<QPair<QString, QString>> items; ///< identificador de bloque, texto
-    QString context;                        ///< contexto de la imagen completa
+    QString context;                        ///< frases anteriores de la misma escena, separadas por saltos de línea
     QVariantMap config;                     ///< endpoint, clave, etc.
     TaskControl *control = nullptr;         ///< Opcional: cancelación y progreso.
 };
@@ -161,6 +161,13 @@ public:
     /// Carpetas leídas y familias registradas de verdad en este proceso.
     virtual int extraFontFileCount() const = 0;
     virtual int extraFamilyCount() const = 0;
+
+    /// Activa o desactiva el catálogo incluido (fuentes empaquetadas).
+    /// Por defecto está activo.
+    virtual void setCatalogEnabled(bool) {}
+
+    /// Modo solo en línea: ignora las fuentes instaladas en el sistema.
+    virtual void setOnlineOnly(bool) {}
 };
 
 // ----------------------------------------------------------- exportación

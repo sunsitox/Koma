@@ -111,6 +111,7 @@ editortrad_add_plugin(plugin_onnx_ocr
         plugins/onnx_ocr/RecEngine.cpp
         plugins/onnx_ocr/DetEngine.h
         plugins/onnx_ocr/DetEngine.cpp
+        plugins/onnx_ocr/LightFill.h
         plugins/onnx_ocr/OnnxRuntime.h
         plugins/onnx_ocr/OnnxRuntime.cpp
         plugins/onnx_ocr/OcrCacheKey.h
@@ -141,6 +142,8 @@ qt_add_executable(editor-trad
     assets/app.qrc
     src/app/main.cpp
     src/app/MainWindow.cpp
+    src/app/FontInstallWin.cpp
+    src/app/FontInstallWin.h
     src/app/MainWindow.h
     src/app/ImageView.cpp
     src/app/ImageView.h
@@ -272,6 +275,19 @@ foreach(ET_OPTIONAL_DICT ppocrv5_dict ppocrv5_korean_dict ppocrv5_eslav_dict)
                 ${CMAKE_BINARY_DIR}/models/${ET_OPTIONAL_DICT}.txt
             COMMENT "Copiando diccionario ${ET_OPTIONAL_DICT}")
         add_dependencies(editortrad_ocr_assets editortrad_${ET_OPTIONAL_DICT}_asset)
+    endif()
+endforeach()
+
+# Léxicos de palabras frecuentes (japonés, coreano y chino) versionados en el
+# proyecto: el OCR los usa para elegir entre lecturas alternativas del modelo.
+foreach(ET_LEXICON lexicon_ja lexicon_ko lexicon_zh kanji_ja)
+    if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/plugins/onnx_ocr/data/${ET_LEXICON}.txt)
+        add_custom_target(editortrad_${ET_LEXICON}_asset ALL
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                ${CMAKE_CURRENT_SOURCE_DIR}/plugins/onnx_ocr/data/${ET_LEXICON}.txt
+                ${CMAKE_BINARY_DIR}/models/${ET_LEXICON}.txt
+            COMMENT "Copiando léxico ${ET_LEXICON}")
+        add_dependencies(editortrad_ocr_assets editortrad_${ET_LEXICON}_asset)
     endif()
 endforeach()
 

@@ -31,6 +31,8 @@ public:
 signals:
     void blockSelected(int index);
     void blockGeometryChanged(int index);
+    void geometryEditStarted();
+    void geometryEditFinished();
     void regionCreated(const QRectF &imageRect);
     void zoomChanged(double percent);
 

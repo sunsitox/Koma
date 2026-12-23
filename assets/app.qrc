@@ -2,5 +2,7 @@
   <qresource prefix="/icons">
     <file>app-icon.ico</file>
     <file>app-icon.svg</file>
+    <file>kofi.png</file>
+    <file>kofi-icon.png</file>
   </qresource>
 </RCC>

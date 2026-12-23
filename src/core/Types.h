@@ -53,6 +53,10 @@ struct TextBlock {
     /// Texto en vertical (japonés o chino): se lee en columnas, de derecha a
     /// izquierda, y cada columna de arriba abajo.
     bool vertical = false;
+    /// Escena a la que pertenece el bloque. Los bloques de la misma escena se
+    /// traducen juntos, usando las frases anteriores como contexto. 1 es la
+    /// escena por defecto de la página.
+    int scene = 1;
     BlockStatus status = BlockStatus::Pending;
     QString engine;
     QVector<FontCandidate> fonts;

@@ -27,8 +27,21 @@ QStringList enabledFontProviders();
 /// Guarda la selección en `fonts/providers`.
 void setEnabledFontProviders(const QStringList &ids);
 
+/// Guarda la cantidad de resultados del comparador en `fonts/resultLimit`.
+void setFontResultLimit(int limit);
+
+/// Modo "solo en línea": ignora las fuentes instaladas en el sistema.
+bool onlineOnlyFonts();
+void setOnlineOnlyFonts(bool onlineOnly);
+
 /// Nombres legibles de una lista de claves, separados por comas.
 QString fontProviderNames(const QStringList &ids);
+
+/// Resultados que muestra el comparador de tipografías. De fábrica, los cinco
+/// mejores; se puede subir hasta el máximo en Ajustes → Tipografías.
+constexpr int kDefaultFontResultLimit = 5;
+constexpr int kMaxFontResultLimit = 20;
+int fontResultLimit();
 
 /// Familia y clave de descarga de un archivo de fuente. `file` solo se usa en
 /// los sitios que piden el nombre exacto del archivo.
@@ -71,6 +84,32 @@ QVector<OnlineFontEntry> fontPicnicFonts();
 /// 1001 Fonts: ZIP por fuente desde su enlace de descarga. La licencia es
 /// propia de cada fuente.
 QVector<OnlineFontEntry> oneThousandOneFonts();
+
+/// FontMeme: ZIP por fuente. La URL necesita el id numérico y el slug.
+/// La licencia la define cada fuente (muchas son gratis; revisa la ficha).
+struct IdFontEntry {
+    QString family;
+    int id = 0;
+    QString slug;
+};
+QVector<IdFontEntry> fontMemeFonts();
+
+/// Fontesk: ZIP por id desde su descarga (la URL exige Referer de la ficha).
+/// Licencia por fuente.
+QVector<IdFontEntry> fonteskFonts();
+
+/// FreeFontZone: ZIP por slug desde su API pública. La licencia varía por fuente.
+QVector<OnlineFontEntry> freeFontZoneFonts();
+
+/// FontGet: ZIP por slug. La licencia la define cada fuente.
+QVector<OnlineFontEntry> fontGetFonts();
+
+/// font.download: ZIP por slug. La licencia la define cada fuente.
+QVector<OnlineFontEntry> fontDownloadFonts();
+
+/// FontSpace: ZIP por código de familia (`/get/family/<code>`). La licencia la
+/// define cada fuente; la lista es una selección de rotulación de cómic y manga.
+QVector<OnlineFontEntry> fontSpaceFonts();
 
 /// Repositorios oficiales de GitHub de fuentes abiertas. `owner`, `repo` y
 /// `branch` arman la URL del ZIP de la rama.
