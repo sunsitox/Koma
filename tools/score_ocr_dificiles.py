@@ -7,7 +7,7 @@ imagen no devuelve texto reconocido.
 
 Uso:
     python tools/score_ocr_dificiles.py
-    python tools/score_ocr_dificiles.py --koma "Build XP/build/Koma.exe"
+    python tools/score_ocr_dificiles.py --koma build/Koma.exe
 """
 import argparse
 import os
@@ -97,9 +97,15 @@ def main() -> int:
     total = 0
     found = 0
     details = []
+    missing_images = 0
     for image in images:
         wanted = expected[image]
         image_path = os.path.normpath(os.path.join(cases_dir, image))
+        if not os.path.isfile(image_path):
+            print(f"ERROR: falta la imagen {image} ({image_path})", file=sys.stderr)
+            missing_images += 1
+            total += len(wanted)
+            continue
         regions = ocr_regions(koma, image_path, args.lang)
         haystack = "\n".join(useful(r[0]) for r in regions)
         hits = 0
@@ -142,6 +148,9 @@ def main() -> int:
 
         print(json.dumps({"found": found, "total": total, "pct": pct, "details": details},
                          ensure_ascii=False, indent=2))
+    if missing_images:
+        print(f"ERROR: {missing_images} imagen(es) del corpus no existen", file=sys.stderr)
+        return 2
     return 0 if pct >= 60.0 else 1
 
 

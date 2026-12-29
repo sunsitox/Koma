@@ -2,8 +2,10 @@
 
 #include "core/Document.h"
 
+#include <QLineF>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QSettings>
 #include <QWheelEvent>
 #include <algorithm>
 #include <cmath>
@@ -14,6 +16,61 @@ constexpr double kMinZoom = 0.2;
 constexpr double kMaxZoom = 24.0;
 constexpr double kHandleSize = 9.0;
 constexpr double kRotateHandleDistance = 22.0;
+
+double pointSegmentDistance(const QPointF &point, const QPointF &a, const QPointF &b)
+{
+    const QPointF ab = b - a;
+    const double length2 = ab.x() * ab.x() + ab.y() * ab.y();
+    if (length2 <= 0.0)
+        return std::hypot(point.x() - a.x(), point.y() - a.y());
+    const double t = std::clamp(((point.x() - a.x()) * ab.x()
+                                 + (point.y() - a.y()) * ab.y()) / length2, 0.0, 1.0);
+    const QPointF projected = a + ab * t;
+    return std::hypot(point.x() - projected.x(), point.y() - projected.y());
+}
+
+void reduceLasso(const QPolygonF &points, int first, int last, double tolerance,
+                 QPolygonF *result)
+{
+    if (last <= first + 1)
+        return;
+    double farthest = -1.0;
+    int split = -1;
+    for (int i = first + 1; i < last; ++i) {
+        const double distance = pointSegmentDistance(points.at(i), points.at(first), points.at(last));
+        if (distance > farthest) {
+            farthest = distance;
+            split = i;
+        }
+    }
+    if (farthest > tolerance && split > first) {
+        reduceLasso(points, first, split, tolerance, result);
+        result->append(points.at(split));
+        reduceLasso(points, split, last, tolerance, result);
+    }
+}
+
+/// El lazo libre se guarda como contorno, no como su rectángulo. Se quitan
+/// puntos casi repetidos y el temblor del pulso, conservando las esquinas.
+QPolygonF simplifiedLasso(const QPolygonF &input)
+{
+    QPolygonF points;
+    for (const QPointF &point : input) {
+        if (points.isEmpty() || QLineF(points.constLast(), point).length() >= 0.5)
+            points.append(point);
+    }
+    while (points.size() > 2 && QLineF(points.first(), points.constLast()).length() < 1.5)
+        points.removeLast();
+    if (points.size() < 3)
+        return QPolygonF();
+    const QRectF box = points.boundingRect();
+    const double tolerance = std::clamp(std::max(box.width(), box.height()) * 0.004, 1.0, 4.0);
+    QPolygonF result;
+    result.append(points.first());
+    reduceLasso(points, 0, static_cast<int>(points.size()) - 1, tolerance, &result);
+    result.append(points.constLast());
+    return result.size() >= 3 ? result : QPolygonF();
+}
 
 QColor statusColor(et::BlockStatus status, bool selected)
 {
@@ -61,8 +118,25 @@ void ImageView::setSelectedIndex(int index)
 
 void ImageView::setDrawMode(bool enabled)
 {
-    m_drawMode = enabled;
-    setCursor(enabled ? Qt::CrossCursor : Qt::ArrowCursor);
+    setTool(enabled ? Tool::Rectangle : Tool::Pointer);
+}
+
+void ImageView::setTool(Tool tool)
+{
+    m_tool = tool;
+    m_drawMode = (tool != Tool::Pointer);
+        m_drag = DragMode::None;
+    m_pendingRect = QRectF();
+    m_lassoPoints.clear();
+    m_lassoHoverActive = false;
+    setCursor(m_drawMode ? Qt::CrossCursor : Qt::ArrowCursor);
+    update();
+    emit toolChanged(static_cast<int>(tool));
+}
+
+void ImageView::setConstrainShape(bool enabled)
+{
+    m_constrainShape = enabled;
 }
 
 double ImageView::zoomPercent() const
@@ -119,12 +193,28 @@ QPolygonF ImageView::blockPolygonWidget(const et::TextBlock &block) const
 {
     QPolygonF widgetPolygon;
     const QPolygonF &polygon = block.polygon.size() >= 3 ? block.polygon : et::rectToPolygon(block.rect);
-    const int count = std::min(4, polygon.size() == 5 && polygon.first() == polygon.last()
-                                    ? 4
-                                    : static_cast<int>(polygon.size()));
+    int count = static_cast<int>(polygon.size());
+    if (count > 1 && polygon.first() == polygon.last())
+        --count;
     widgetPolygon.reserve(count);
     for (int i = 0; i < count; ++i)
         widgetPolygon.append(m_offset + polygon.at(i) * m_scale);
+    return widgetPolygon;
+}
+
+/// Marco de cuatro esquinas para los tiradores. Un bloque en escalones no
+/// tiene una esquina giratoria propia: los tiradores van en su rectángulo.
+QPolygonF ImageView::blockFrameWidget(const et::TextBlock &block) const
+{
+    const et::OrientedBox frame = et::orientedBox(block.rect, block.polygon);
+    const QPolygonF quad = frame.isValid()
+        ? et::orientedQuad(frame.center, frame.width, frame.height, frame.angle)
+        : et::rectToPolygon(block.rect.normalized());
+    QPolygonF widgetPolygon;
+    const int count = std::min(4, static_cast<int>(quad.size()));
+    widgetPolygon.reserve(count);
+    for (int i = 0; i < count; ++i)
+        widgetPolygon.append(m_offset + quad.at(i) * m_scale);
     return widgetPolygon;
 }
 
@@ -167,11 +257,15 @@ int ImageView::hitTest(const QPointF &widgetPoint) const
     const auto &blocks = m_document->blocks();
     for (int i = blocks.size() - 1; i >= 0; --i) {
         const et::TextBlock &block = blocks.at(i);
-        if (block.polygon.size() >= 4) {
+        if (block.polygon.size() >= 3) {
             const QPolygonF widgetPolygon = blockPolygonWidget(block);
-            if (widgetPolygon.size() >= 4
-                && widgetPolygon.containsPoint(widgetPoint, Qt::OddEvenFill))
-                return i;
+            if (widgetPolygon.size() >= 3) {
+                if (widgetPolygon.containsPoint(widgetPoint, Qt::OddEvenFill))
+                    return i;
+                // El rectángulo solo envuelve al polígono: sus esquinas no son
+                // parte del texto y no deben robar la selección a otro bloque.
+                continue;
+            }
         }
         if (toWidget(block.rect).contains(widgetPoint))
             return i;
@@ -181,22 +275,24 @@ int ImageView::hitTest(const QPointF &widgetPoint) const
 
 void ImageView::paintEvent(QPaintEvent *)
 {
+    const bool dark = QSettings().value(QStringLiteral("ui/style"), QStringLiteral("light")).toString()
+                      == QStringLiteral("dark");
     QPainter painter(this);
-    painter.fillRect(rect(), QColor(28, 30, 34));
+    painter.fillRect(rect(), dark ? QColor(28, 30, 34) : QColor(236, 239, 245));
 
     if (!m_document || !m_document->hasImage()) {
         QFont titleFont = font();
         titleFont.setPixelSize(19);
         titleFont.setBold(true);
         painter.setFont(titleFont);
-        painter.setPen(QColor(208, 214, 226));
+        painter.setPen(dark ? QColor(208, 214, 226) : QColor(60, 66, 78));
         painter.drawText(rect().adjusted(0, -26, 0, 0), Qt::AlignCenter,
                          tr("Arrastra una imagen aquí"));
 
         QFont hintFont = font();
         hintFont.setPixelSize(13);
         painter.setFont(hintFont);
-        painter.setPen(QColor(146, 154, 170));
+        painter.setPen(dark ? QColor(146, 154, 170) : QColor(110, 118, 132));
         painter.drawText(rect().adjusted(0, 26, 0, 0), Qt::AlignCenter,
                          tr("o usa Archivo → Abrir imagen · PNG, JPG, WebP"));
         return;
@@ -207,23 +303,19 @@ void ImageView::paintEvent(QPaintEvent *)
     painter.setRenderHint(QPainter::SmoothPixmapTransform, m_scale < 1.0);
     painter.drawImage(target, image);
 
-    QFont labelFont = font();
-    labelFont.setPixelSize(12);
-    labelFont.setBold(true);
-    painter.setFont(labelFont);
-
-    const auto &blocks = m_document->blocks();
+        const auto &blocks = m_document->blocks();
     for (int i = 0; i < blocks.size(); ++i) {
         const QRectF widgetRect = toWidget(blocks.at(i).rect);
         const bool selected = i == m_selected;
         const QColor color = statusColor(blocks.at(i).status, selected);
 
         const QPolygonF widgetPolygon = blockPolygonWidget(blocks.at(i));
+        const QPolygonF widgetFrame = blockFrameWidget(blocks.at(i));
         // El bloque elegido se rellena un poco: sobre dibujo con mucho detalle
         // el borde solo no basta para ver qué zona se está leyendo.
         if (selected) {
             painter.setPen(Qt::NoPen);
-            painter.setBrush(QColor(255, 196, 0, 36));
+            painter.setBrush(QColor(255, 196, 0, 20));
             if (widgetPolygon.size() >= 3)
                 painter.drawPolygon(widgetPolygon);
             else
@@ -231,7 +323,8 @@ void ImageView::paintEvent(QPaintEvent *)
         }
 
         painter.setBrush(Qt::NoBrush);
-        painter.setPen(QPen(color, selected ? 2.5 : 1.5));
+        painter.setPen(QPen(selected ? color : QColor(color.red(), color.green(), color.blue(), 190),
+                            selected ? 2.0 : 1.2));
         // El bloque guarda el polígono que sigue la inclinación del texto. Si
         // se dibujara el rectángulo, un rótulo ladeado quedaría con una caja
         // torcida respecto a su contenido.
@@ -240,24 +333,35 @@ void ImageView::paintEvent(QPaintEvent *)
         else
             painter.drawRect(widgetRect);
 
-        const QString label = QString::number(i + 1);
-        const QRectF badge(widgetRect.topLeft() - QPointF(0, 18), QSizeF(22, 18));
+                // El número se adapta al zoom: más grande al alejar, más pequeño al acercar.
+        // Límite superior bajo para que no tape la imagen al alejar mucho.
+        const double zoomFactor = std::clamp(1.15 / std::pow(std::max(0.2, m_zoom), 0.35), 0.85, 1.25);
+        const double badgeW = 22.0 * zoomFactor;
+        const double badgeH = 18.0 * zoomFactor;
+        QFont badgeFont = font();
+        badgeFont.setPixelSize(std::max(8, static_cast<int>(std::round(12.0 * zoomFactor))));
+        badgeFont.setBold(true);
+        painter.setFont(badgeFont);
+                const QString label = QString::number(i + 1);
+        const QPointF badgeAnchor = widgetPolygon.size() >= 3 ? widgetPolygon.at(0)
+                                                              : widgetRect.topLeft();
+        const QRectF badge(badgeAnchor - QPointF(0, badgeH), QSizeF(badgeW, badgeH));
         painter.setPen(Qt::NoPen);
         painter.setBrush(color);
         painter.drawRoundedRect(badge, 3, 3);
         painter.setPen(QColor(24, 28, 36));
         painter.drawText(badge, Qt::AlignCenter, label);
 
-        if (selected && widgetPolygon.size() >= 4) {
+        if (selected && widgetFrame.size() >= 4) {
             // Tirador de tamaño en la esquina inferior derecha del marco girado
             // y tirador de giro separado del lado superior.
-            const QPointF resizeCorner = widgetPolygon.at(2);
+            const QPointF resizeCorner = widgetFrame.at(2);
             painter.setPen(QPen(color, 1.5));
             painter.setBrush(QColor(255, 255, 255));
             painter.drawRect(QRectF(resizeCorner - QPointF(4, 4), QSizeF(8, 8)));
 
-            const QPointF topMiddle = (widgetPolygon.at(0) + widgetPolygon.at(1)) / 2.0;
-            const QPointF rotateHandle = rotateHandleWidget(widgetPolygon);
+            const QPointF topMiddle = (widgetFrame.at(0) + widgetFrame.at(1)) / 2.0;
+            const QPointF rotateHandle = rotateHandleWidget(widgetFrame);
             painter.setPen(QPen(color, 1.5));
             painter.drawLine(topMiddle, rotateHandle);
             painter.setBrush(color);
@@ -267,10 +371,33 @@ void ImageView::paintEvent(QPaintEvent *)
         }
     }
 
-    if (m_drag == DragMode::Draw && !m_pendingRect.isEmpty()) {
-        painter.setPen(QPen(QColor(255, 196, 0), 1.5, Qt::DashLine));
-        painter.setBrush(QColor(255, 196, 0, 40));
-        painter.drawRect(toWidget(m_pendingRect));
+        if (m_drag == DragMode::Draw && !m_pendingRect.isEmpty()) {
+        if (m_tool == Tool::LassoFreehand) {
+            QPolygonF preview;
+            preview.reserve(m_lassoPoints.size());
+            for (const QPointF &point : m_lassoPoints)
+                preview.append(m_offset + point * m_scale);
+            if (preview.size() >= 2) {
+                QPen pen(QColor(255, 196, 0), 1.4, Qt::CustomDashLine);
+                pen.setDashPattern({4.0, 3.0});
+                painter.setPen(pen);
+                painter.setBrush(QColor(255, 196, 0, 14));
+                if (preview.size() >= 3)
+                    painter.drawPolygon(preview);
+                else
+                    painter.drawPolyline(preview);
+                painter.setPen(Qt::NoPen);
+                painter.setBrush(QColor(255, 120, 80));
+                painter.drawEllipse(preview.first(), 3.0, 3.0);
+            }
+        } else {
+            // Rectángulo de selección: solo borde con líneas recortadas, sin relleno.
+            QPen pen(QColor(255, 196, 0), 1.5, Qt::CustomDashLine);
+            pen.setDashPattern({4.0, 3.0});
+            painter.setPen(pen);
+            painter.setBrush(Qt::NoBrush);
+            painter.drawRect(toWidget(m_pendingRect));
+        }
     }
 }
 
@@ -281,7 +408,7 @@ void ImageView::mousePressEvent(QMouseEvent *event)
 
     const QPointF position = event->position();
 
-    if (event->button() == Qt::MiddleButton) {
+        if (event->button() == Qt::MiddleButton) {
         m_drag = DragMode::Pan;
         m_dragLast = position;
         setCursor(Qt::ClosedHandCursor);
@@ -291,10 +418,13 @@ void ImageView::mousePressEvent(QMouseEvent *event)
     if (event->button() != Qt::LeftButton)
         return;
 
-    if (m_drawMode) {
+        if (m_drawMode) {
         m_drag = DragMode::Draw;
         m_dragStart = toImage(position);
         m_pendingRect = QRectF(m_dragStart, m_dragStart);
+        m_lassoPoints.clear();
+        if (m_tool == Tool::LassoFreehand)
+            m_lassoPoints << m_dragStart;
         return;
     }
 
@@ -302,9 +432,9 @@ void ImageView::mousePressEvent(QMouseEvent *event)
     if (m_selected >= 0) {
         const et::TextBlock *selectedBlock = m_document->blockAt(m_selected);
         if (selectedBlock) {
-            const QPolygonF widgetPolygon = blockPolygonWidget(*selectedBlock);
-            if (nearRotateHandle(widgetPolygon, position)
-                || nearResizeHandle(widgetPolygon, position))
+            const QPolygonF widgetFrame = blockFrameWidget(*selectedBlock);
+            if (nearRotateHandle(widgetFrame, position)
+                || nearResizeHandle(widgetFrame, position))
                 hit = m_selected;
         }
     }
@@ -336,14 +466,14 @@ void ImageView::mousePressEvent(QMouseEvent *event)
     m_originalAngle = frame.angle;
     m_dragStart = toImage(position);
     m_dragLast = m_dragStart;
-    const QPolygonF widgetPolygon = blockPolygonWidget(*block);
-    if (nearRotateHandle(widgetPolygon, position)) {
+    const QPolygonF widgetFrame = blockFrameWidget(*block);
+    if (nearRotateHandle(widgetFrame, position)) {
         m_drag = DragMode::Rotate;
         m_rotateStartPointer =
             std::atan2(m_dragStart.y() - m_originalCenter.y(),
                        m_dragStart.x() - m_originalCenter.x())
             * 180.0 / M_PI;
-    } else if (nearResizeHandle(widgetPolygon, position)) {
+    } else if (nearResizeHandle(widgetFrame, position)) {
         m_drag = DragMode::Resize;
     } else {
         m_drag = DragMode::Move;
@@ -366,9 +496,27 @@ void ImageView::mouseMoveEvent(QMouseEvent *event)
     if (!m_document)
         return;
 
+
     if (m_drag == DragMode::Draw) {
         const QPointF current = toImage(position);
-        m_pendingRect = QRectF(m_dragStart, current).normalized();
+        if (m_tool == Tool::LassoFreehand) {
+            // Añade puntos solo si el ratón se movió un poco, para no guardar ruido.
+            if (m_lassoPoints.isEmpty()
+                || QLineF(m_lassoPoints.constLast(), current).length() >= 2.0) {
+                m_lassoPoints << current;
+            }
+            m_pendingRect = m_lassoPoints.boundingRect();
+        } else {
+            QPointF end = current;
+            if (m_constrainShape) {
+                const double dx = current.x() - m_dragStart.x();
+                const double dy = current.y() - m_dragStart.y();
+                const double side = std::max(std::abs(dx), std::abs(dy));
+                end = QPointF(m_dragStart.x() + (dx < 0 ? -side : side),
+                              m_dragStart.y() + (dy < 0 ? -side : side));
+            }
+            m_pendingRect = QRectF(m_dragStart, end).normalized();
+        }
         update();
         return;
     }
@@ -419,10 +567,10 @@ void ImageView::mouseMoveEvent(QMouseEvent *event)
     if (m_selected >= 0) {
         const et::TextBlock *block = m_document->blockAt(m_selected);
         if (block) {
-            const QPolygonF widgetPolygon = blockPolygonWidget(*block);
-            if (nearRotateHandle(widgetPolygon, position))
+            const QPolygonF widgetFrame = blockFrameWidget(*block);
+            if (nearRotateHandle(widgetFrame, position))
                 setCursor(Qt::CrossCursor);
-            else if (nearResizeHandle(widgetPolygon, position))
+            else if (nearResizeHandle(widgetFrame, position))
                 setCursor(Qt::SizeFDiagCursor);
             else
                 setCursor(Qt::ArrowCursor);
@@ -440,12 +588,33 @@ void ImageView::mouseReleaseEvent(QMouseEvent *event)
         return;
     }
 
-    if (m_drag == DragMode::Draw) {
+        if (m_drag == DragMode::Draw) {
         m_drag = DragMode::None;
-        const QRectF rect = m_pendingRect.normalized();
+        QRectF rect;
+        QPolygonF lasso;
+        const bool wasLasso = m_tool == Tool::LassoFreehand;
+        if (wasLasso) {
+            rect = m_lassoPoints.boundingRect().normalized();
+            lasso = simplifiedLasso(m_lassoPoints);
+        } else {
+            rect = m_pendingRect.normalized();
+        }
         m_pendingRect = QRectF();
-        if (rect.width() >= 4.0 && rect.height() >= 4.0) {
+        m_lassoPoints.clear();
+        double twiceArea = 0.0;
+        for (int i = 0; i < lasso.size(); ++i) {
+            const QPointF &a = lasso.at(i);
+            const QPointF &b = lasso.at((i + 1) % lasso.size());
+            twiceArea += a.x() * b.y() - b.x() * a.y();
+        }
+        const bool validLasso = lasso.size() >= 3 && std::abs(twiceArea) / 2.0 >= 16.0;
+        if (wasLasso && validLasso) {
+            emit polygonRegionCreated(lasso);
+            setDrawMode(false);
+        } else if (!wasLasso && rect.width() >= 4.0 && rect.height() >= 4.0) {
             emit regionCreated(rect);
+            setDrawMode(false);
+        } else if (wasLasso) {
             setDrawMode(false);
         }
         update();
@@ -464,6 +633,10 @@ void ImageView::mouseReleaseEvent(QMouseEvent *event)
     QWidget::mouseReleaseEvent(event);
 }
 
+void ImageView::mouseDoubleClickEvent(QMouseEvent *event)
+{
+    QWidget::mouseDoubleClickEvent(event);
+}
 void ImageView::wheelEvent(QWheelEvent *event)
 {
     if (!m_document || !m_document->hasImage()) {

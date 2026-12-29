@@ -1,0 +1,88 @@
+{
+ "date": "2026-12-27 00:49:07",
+ "source": "Fontsource (api.fontsource.org + cdn.jsdelivr.net)",
+ "license": "cada fuente conserva su licencia (OFL/Apache/UFL); ver API",
+ "status": "ok",
+ "families_requested": 110,
+ "families_downloaded": 98,
+ "files_downloaded": 129,
+ "errors": [
+  {
+   "family": "Because We Connect",
+   "url": "https://cdn.jsdelivr.net/fontsource/fonts/because-we-connect@latest/latin-400-normal.ttf",
+   "error": "HTTPError: HTTP Error 404: Not Found"
+  },
+  {
+   "family": "Because We Learn",
+   "url": "https://cdn.jsdelivr.net/fontsource/fonts/because-we-learn@latest/latin-400-normal.ttf",
+   "error": "HTTPError: HTTP Error 404: Not Found"
+  },
+  {
+   "family": "BeowulfOT",
+   "url": "https://cdn.jsdelivr.net/fontsource/fonts/beowulfot@latest/latin-500-normal.ttf",
+   "error": "HTTPError: HTTP Error 404: Not Found"
+  },
+  {
+   "family": "Because We Build",
+   "url": "https://cdn.jsdelivr.net/fontsource/fonts/because-we-build@latest/latin-400-normal.ttf",
+   "error": "HTTPError: HTTP Error 404: Not Found"
+  },
+  {
+   "family": "Because We Create",
+   "url": "https://cdn.jsdelivr.net/fontsource/fonts/because-we-create@latest/latin-400-normal.ttf",
+   "error": "HTTPError: HTTP Error 404: Not Found"
+  },
+  {
+   "family": "Because We Organize",
+   "url": "https://cdn.jsdelivr.net/fontsource/fonts/because-we-organize@latest/latin-400-normal.ttf",
+   "error": "HTTPError: HTTP Error 404: Not Found"
+  },
+  {
+   "family": "Because We Mentor",
+   "url": "https://cdn.jsdelivr.net/fontsource/fonts/because-we-mentor@latest/latin-400-normal.ttf",
+   "error": "HTTPError: HTTP Error 404: Not Found"
+  },
+  {
+   "family": "Cerne",
+   "url": "https://cdn.jsdelivr.net/fontsource/fonts/cerne@latest/latin-400-normal.ttf",
+   "error": "HTTPError: HTTP Error 404: Not Found"
+  },
+  {
+   "family": "Dasa",
+   "url": "https://cdn.jsdelivr.net/fontsource/fonts/dasa@latest/latin-400-normal.ttf",
+   "error": "HTTPError: HTTP Error 404: Not Found"
+  },
+  {
+   "family": "Joscelyn",
+   "url": "https://cdn.jsdelivr.net/fontsource/fonts/joscelyn@latest/latin-400-normal.ttf",
+   "error": "HTTPError: HTTP Error 404: Not Found"
+  },
+  {
+   "family": "Interlope",
+   "url": "https://cdn.jsdelivr.net/fontsource/fonts/interlope@latest/latin-400-normal.ttf",
+   "error": "HTTPError: HTTP Error 404: Not Found"
+  },
+  {
+   "family": "Mimikro",
+   "url": "https://cdn.jsdelivr.net/fontsource/fonts/mimikro@latest/latin-400-normal.ttf",
+   "error": "HTTPError: HTTP Error 404: Not Found"
+  }
+ ],
+ "missing": [
+  "Because We Build",
+  "Because We Connect",
+  "Because We Create",
+  "Because We Learn",
+  "Because We Mentor",
+  "Because We Organize",
+  "BeowulfOT",
+  "Cerne",
+  "Dasa",
+  "Interlope",
+  "Joscelyn",
+  "Mimikro"
+ ],
+ "catalog_total_latin": 4394,
+ "already_local_families": 1747,
+ "files_on_disk": 129
+}

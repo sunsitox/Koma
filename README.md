@@ -14,6 +14,19 @@ export the result.
 Koma does not edit the image. It does not remove the original text, rebuild the
 background or create layers in other programs.
 
+### Examples
+
+Real Koma windows after **Detect text**. From left to right: English, Chinese
+and Korean pages.
+
+| English page | Chinese page | Korean page |
+|---|---|---|
+| ![Koma window with an English comic page](docs/capturas-ocr/comic-ventana.png) | ![Koma window with a Chinese speech bubble](docs/capturas-ocr/zh-ventana.png) | ![Koma window with a Korean comic page](docs/capturas-ocr/ko-ventana.png) |
+| ![Detected blocks on the English page](docs/capturas-ocr/comic-bloques.png) | ![Detected blocks on the Chinese bubble](docs/capturas-ocr/zh-bloques.png) | ![Detected blocks on the Korean page](docs/capturas-ocr/ko-bloques.png) |
+
+More captures (the split-block view and a printed paragraph example) are in
+`docs/capturas-ocr/` and [docs/ALCANCE-OCR.md](docs/ALCANCE-OCR.md).
+
 ### Features
 
 **Read text**
@@ -29,8 +42,13 @@ background or create layers in other programs.
 - Lines of the same balloon are grouped into one block. **Split block into
   lines** separates them again and gives each new line its own OCR readings
   (according to the OCR option chosen in Settings).
-- Manual regions, **Read** to read a block again, reading order, and confidence
-  per block.
+- Manual regions (rectangle or lasso), **Read** to read a block again, reading
+  order, and confidence per block.
+- **Undo and Redo** for block changes (move, resize, rotate, add, remove, split,
+  text, status and scene), and **Merge with next block** (`Ctrl+Shift+M`).
+- Settings → OCR can hide blocks below a confidence threshold; hidden blocks
+  are not deleted.
+- Settings → General offers a light or dark interface style.
 
 **Correct and translate**
 
@@ -56,6 +74,8 @@ background or create layers in other programs.
   Fonts are downloaded only when you
   ask; Koma does not redistribute them. The license belongs to each font or
   site, so check it before commercial use.
+- Each suggested font row can install the font on Windows; user-installed
+  fonts can be removed from the same menu. System fonts are protected.
 
 **Save and export**
 
@@ -84,8 +104,6 @@ background or create layers in other programs.
    keys, quotas and terms are outside Koma.
 8. **Windows only.** OCR models are not in the repository:
    `tools/fetch_ocr_deps.py` downloads them (tens of MB).
-9. **No undo.** Changes are written to the document as you type; save the
-   project to keep them.
 
 ### Requirements
 
@@ -198,6 +216,19 @@ traducirlo y exportar el resultado.
 Koma no edita la imagen. No borra el texto original, no reconstruye el fondo y no
 crea capas en otros programas.
 
+### Ejemplos
+
+Ventanas reales de Koma tras pulsar **Detectar texto**. De izquierda a derecha:
+páginas en inglés, chino y coreano.
+
+| Página en inglés | Página en chino | Página en coreano |
+|---|---|---|
+| ![Ventana de Koma con una página de cómic en inglés](docs/capturas-ocr/comic-ventana.png) | ![Ventana de Koma con un globo en chino](docs/capturas-ocr/zh-ventana.png) | ![Ventana de Koma con una página de cómic en coreano](docs/capturas-ocr/ko-ventana.png) |
+| ![Bloques detectados en la página en inglés](docs/capturas-ocr/comic-bloques.png) | ![Bloques detectados en el globo en chino](docs/capturas-ocr/zh-bloques.png) | ![Bloques detectados en la página en coreano](docs/capturas-ocr/ko-bloques.png) |
+
+Hay más capturas (la vista tras separar un bloque y un ejemplo de párrafo
+impreso) en `docs/capturas-ocr/` y en [docs/ALCANCE-OCR.md](docs/ALCANCE-OCR.md).
+
 ### Funciones
 
 **Leer texto**
@@ -212,8 +243,14 @@ crea capas en otros programas.
 - Las líneas del mismo globo se agrupan en un bloque. **Separar bloque en
   líneas** las vuelve a separar y da a cada línea nueva sus propias lecturas
   del OCR (según la opción marcada en Ajustes).
-- Regiones manuales, **Leer** para releer un bloque, orden de lectura y
-  confianza por bloque.
+- Regiones manuales (rectángulo o lazo), **Leer** para releer un bloque, orden
+  de lectura y confianza por bloque.
+- **Deshacer y Rehacer** para los cambios de bloques (mover, redimensionar,
+  girar, añadir, eliminar, separar, texto, estado y escena) y **Unir con el
+  bloque siguiente** (`Ctrl+Shift+M`).
+- Ajustes → OCR puede ocultar los bloques por debajo de un umbral de
+  confianza; los bloques ocultos no se borran.
+- Ajustes → General permite elegir el estilo claro u oscuro de la interfaz.
 
 **Corregir y traducir**
 
@@ -239,6 +276,9 @@ crea capas en otros programas.
   cuando lo pides; Koma no las
   redistribuye. La licencia es de cada fuente o sitio: revísala antes de un uso
   comercial.
+- Cada fila de fuente sugerida permite instalar la fuente en Windows; las
+  fuentes instaladas por el usuario se pueden quitar desde el mismo menú. Las
+  fuentes del sistema están protegidas.
 
 **Guardar y exportar**
 
@@ -270,8 +310,6 @@ crea capas en otros programas.
    de Koma.
 8. **Solo Windows.** Los modelos del OCR no van en el repositorio:
    `tools/fetch_ocr_deps.py` los descarga (decenas de MB).
-9. **No hay deshacer.** Los cambios se escriben mientras escribes; guarda el
-   proyecto para conservarlos.
 
 ### Requisitos
 

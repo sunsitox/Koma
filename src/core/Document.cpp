@@ -10,6 +10,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QObject>
+#include <QPainterPath>
 #include <algorithm>
 #include <cmath>
 
@@ -30,6 +31,70 @@ double normalizedBlockAngle(double angle)
     if (std::abs(angle) < 0.05)
         return 0.0;
     return angle;
+}
+
+/// Contorno de un bloque de varias líneas rectas: sigue cada renglón y solo
+/// une con un puente estrecho el hueco entre dos líneas. Así el bloque no es
+/// un rectángulo que ocupa las esquinas vacías de los renglones cortos. Si el
+/// resultado no es un solo contorno (o llena el rectángulo entero), se queda
+/// el rectángulo de siempre.
+QPolygonF steppedGroupPolygon(const QVector<QRectF> &input, const QRectF &bounds)
+{
+    QVector<QRectF> lines;
+    for (const QRectF &rect : input) {
+        const QRectF normalized = rect.normalized();
+        if (normalized.width() >= 2.0 && normalized.height() >= 2.0)
+            lines.append(normalized);
+    }
+    if (lines.size() < 2)
+        return rectToPolygon(bounds);
+    std::sort(lines.begin(), lines.end(), [](const QRectF &a, const QRectF &b) {
+        const double tolerance = std::min(a.height(), b.height()) * 0.5;
+        if (std::abs(a.center().y() - b.center().y()) > tolerance)
+            return a.center().y() < b.center().y();
+        return a.left() < b.left();
+    });
+    QPainterPath path;
+    path.setFillRule(Qt::WindingFill);
+    for (const QRectF &line : lines)
+        path.addRect(line);
+    for (int i = 1; i < lines.size(); ++i) {
+        const QRectF &previous = lines.at(i - 1);
+        const QRectF &current = lines.at(i);
+        const double left = std::max(previous.left(), current.left());
+        const double right = std::min(previous.right(), current.right());
+        if (right - left < 2.0)
+            continue;
+        const double top = std::min(previous.bottom(), current.bottom());
+        const double bottom = std::max(previous.top(), current.top());
+        if (bottom <= top)
+            continue;
+        path.addRect(QRectF(QPointF(left, top), QPointF(right, bottom)));
+    }
+    path = path.simplified();
+    const QList<QPolygonF> parts = path.toSubpathPolygons();
+    if (parts.size() != 1)
+        return rectToPolygon(bounds);
+    QPolygonF polygon = parts.first();
+    if (polygon.size() > 1 && polygon.first() == polygon.last())
+        polygon.removeLast();
+    if (polygon.size() < 3)
+        return rectToPolygon(bounds);
+
+    // Área del contorno (shoelace): si apenas ahorra espacio, el rectángulo
+    // de siempre es más simple de editar.
+    double twiceArea = 0.0;
+    for (int i = 0; i < polygon.size(); ++i) {
+        const QPointF &a = polygon.at(i);
+        const QPointF &b = polygon.at((i + 1) % polygon.size());
+        twiceArea += a.x() * b.y() - b.x() * a.y();
+    }
+    const double area = std::abs(twiceArea) / 2.0;
+    const QRectF box = bounds.normalized();
+    if (box.width() * box.height() <= 0.0
+        || area >= box.width() * box.height() * 0.985)
+        return rectToPolygon(box);
+    return polygon;
 }
 
 } // namespace
@@ -233,7 +298,7 @@ void Document::setBlockAngle(int index, double angleDegrees, bool userEdited)
 void Document::setBlockPolygon(int index, const QPolygonF &polygon, bool userEdited)
 {
     TextBlock *block = blockAt(index);
-    if (!block || polygon.size() < 4)
+    if (!block || polygon.size() < 3)
         return;
     block->polygon = polygon;
     block->rect = polygon.boundingRect().normalized();
@@ -528,35 +593,82 @@ QVector<DetectedRegion> groupLinesIntoBlocks(const QVector<DetectedRegion> &regi
         return index;
     };
 
+    // Marco orientado de cada línea: en texto ladeado la caja recta no dice
+    // dónde está la línea de verdad (es alta y pisa a las vecinas). El grupo
+    // y el corte de párrafo se miden en los ejes de la línea.
+    struct RegionFrame {
+        QPointF center;
+        double width = 0.0;
+        double height = 0.0;
+        double angle = 0.0;
+    };
+    QVector<RegionFrame> frames(regions.size());
+    for (int i = 0; i < regions.size(); ++i) {
+        const DetectedRegion &region = regions.at(i);
+        const QRectF rect = region.rect.normalized();
+        const OrientedBox box = orientedBox(rect, region.polygon);
+        RegionFrame &frame = frames[i];
+        frame.center = box.isValid() ? box.center : rect.center();
+        frame.width = box.isValid() ? box.width : rect.width();
+        frame.height = box.isValid() ? box.height : rect.height();
+        frame.angle = box.isValid() ? box.angle : 0.0;
+    }
+
     for (int i = 0; i < regions.size(); ++i) {
         const DetectedRegion &a = regions.at(i);
         const QRectF ra = a.rect.normalized();
         if (a.vertical || a.text.trimmed().isEmpty() || ra.width() < 2.0 || ra.height() < 2.0)
             continue;
+        const RegionFrame &fa = frames.at(i);
+        if (fa.width < 2.0 || fa.height < 2.0)
+            continue;
         for (int j = i + 1; j < regions.size(); ++j) {
             const DetectedRegion &b = regions.at(j);
             if (b.vertical || b.text.trimmed().isEmpty())
                 continue;
-            const QRectF rb = b.rect.normalized();
-            if (rb.width() < 2.0 || rb.height() < 2.0)
+            const RegionFrame &fb = frames.at(j);
+            if (fb.width < 2.0 || fb.height < 2.0)
+                continue;
+            // Misma orientación: dos líneas con inclinaciones distintas no son
+            // el mismo párrafo.
+            if (std::abs(fa.angle - fb.angle) > 8.0)
                 continue;
             // Altura de letra parecida: un título sobre una nota no es el mismo
             // globo, aunque esté cerca. La caja del detector varía con los
             // acentos y las mayúsculas, así que se tolera hasta la mitad.
-            const double minHeight = std::min(ra.height(), rb.height());
-            const double maxHeight = std::max(ra.height(), rb.height());
+            const double minHeight = std::min(fa.height, fb.height);
+            const double maxHeight = std::max(fa.height, fb.height);
             if (minHeight / maxHeight < 0.5)
                 continue;
-            // Hueco corto en vertical: las líneas de un globo van seguidas; el
-            // margen entre globos es mayor. Con el interlineado normal de un
-            // bocadillo el hueco ronda una altura de letra.
-            const double verticalGap = std::max(ra.top() - rb.bottom(), rb.top() - ra.bottom());
-            if (verticalGap > minHeight * 1.2)
+            // Posición de B en los ejes de A: cuánto baja y cuánto se desplaza
+            // a lo largo de la línea.
+            const double radians = fa.angle * M_PI / 180.0;
+            const double c = std::cos(radians);
+            const double s = std::sin(radians);
+            const QPointF delta = fb.center - fa.center;
+            const double along = delta.x() * c + delta.y() * s;
+            const double across = -delta.x() * s + delta.y() * c;
+            const double gap = std::abs(across) - (fa.height + fb.height) / 2.0;
+            // El hueco de un párrafo es corto; entre párrafos hay una línea en
+            // blanco, mayor que la altura de letra. Antes se unían todos los
+            // renglones de la página en un solo bloque.
+            const double meanHeight = (fa.height + fb.height) / 2.0;
+            if (gap > meanHeight * 1.8)
                 continue;
+            if (gap > meanHeight * 0.85) {
+                // Párrafo alineado a la izquierda (carta, prosa): tras el
+                // blanco el renglón siguiente vuelve al mismo margen. Un globo
+                // centrado no comparte margen izquierdo y sus líneas siguen
+                // juntas aunque el interlineado sea holgado.
+                const bool centered = std::abs(along) <= meanHeight * 0.35;
+                const double leftDelta =
+                    std::abs(-along - (fa.width - fb.width) / 2.0);
+                if (!centered && leftDelta <= meanHeight * 0.8)
+                    continue;
+            }
             // Alineadas: dos globos en columnas distintas no se unen.
-            const double overlap =
-                std::min(ra.right(), rb.right()) - std::max(ra.left(), rb.left());
-            if (overlap < std::min(ra.width(), rb.width()) * 0.3)
+            const double overlap = (fa.width + fb.width) / 2.0 - std::abs(along);
+            if (overlap < std::min(fa.width, fb.width) * 0.3)
                 continue;
 
             const int rootA = find(i);
@@ -575,6 +687,7 @@ QVector<DetectedRegion> groupLinesIntoBlocks(const QVector<DetectedRegion> &regi
     struct Group {
         DetectedRegion region;
         QVector<QRectF> rects;      // rectángulos de cada línea, para el polígono
+        QVector<QPolygonF> polygons; // polígonos de cada línea, para el girado
         QStringList lines;          // texto limpio de cada línea
         QVector<QStringList> options; // alternativas de cada línea
         double tilt = 0.0;
@@ -590,6 +703,9 @@ QVector<DetectedRegion> groupLinesIntoBlocks(const QVector<DetectedRegion> &regi
             Group group;
             group.region = line;
             group.rects.append(line.rect.normalized());
+            group.polygons.append(line.polygon.size() >= 4
+                                     ? line.polygon
+                                     : rectToPolygon(line.rect.normalized()));
             group.lines.append(line.text.trimmed());
             group.options.append(line.alternatives);
             group.tilt = polygonTilt(line.polygon);
@@ -599,6 +715,9 @@ QVector<DetectedRegion> groupLinesIntoBlocks(const QVector<DetectedRegion> &regi
         Group &group = groups[slot.value()];
         group.region.rect = group.region.rect.normalized().united(line.rect.normalized());
         group.rects.append(line.rect.normalized());
+        group.polygons.append(line.polygon.size() >= 4
+                                 ? line.polygon
+                                 : rectToPolygon(line.rect.normalized()));
         // Si las líneas no comparten inclinación, el bloque queda recto.
         if (std::abs(polygonTilt(line.polygon) - group.tilt) > 10.0)
             group.tilt = 0.0;
@@ -647,14 +766,17 @@ QVector<DetectedRegion> groupLinesIntoBlocks(const QVector<DetectedRegion> &regi
     QVector<DetectedRegion> grouped;
     grouped.reserve(groups.size());
     for (Group &group : groups) {
-        if (std::abs(group.tilt) >= 3.0 && group.rects.size() >= 2) {
+        if (std::abs(group.tilt) >= 1.0 && group.rects.size() >= 2) {
             // Para enderezar una línea que sube hacia la derecha (ángulo
             // negativo) hay que girar en sentido horario: -group.tilt.
             QTransform toFrame;
             toFrame.rotate(-group.tilt);
             QRectF frameBox;
-            for (const QRectF &line : group.rects)
-                frameBox = frameBox.united(toFrame.mapRect(line));
+            for (const QPolygonF &line : group.polygons) {
+                if (line.size() < 4)
+                    continue;
+                frameBox = frameBox.united(toFrame.map(line).boundingRect());
+            }
             QTransform back;
             back.rotate(group.tilt);
             QPolygonF quad;
@@ -662,9 +784,11 @@ QVector<DetectedRegion> groupLinesIntoBlocks(const QVector<DetectedRegion> &regi
                  << back.map(frameBox.bottomRight()) << back.map(frameBox.bottomLeft());
             group.region.rect = quad.boundingRect();
             group.region.polygon = quad;
-        } else if (std::abs(group.tilt) >= 3.0 && group.rects.size() == 1
+        } else if (std::abs(group.tilt) >= 1.0 && group.rects.size() == 1
                    && group.region.polygon.size() >= 4) {
             // Una sola línea ladeada conserva el polígono que trajo el OCR.
+        } else if (group.rects.size() >= 2) {
+            group.region.polygon = steppedGroupPolygon(group.rects, group.region.rect);
         } else {
             group.region.polygon = rectToPolygon(group.region.rect);
         }

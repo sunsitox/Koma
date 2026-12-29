@@ -1,0 +1,234 @@
+IMAGEN: 0009.jpg  lineas=26  bloques=26
+IMAGEN: 001.jpg  lineas=36  bloques=8
+  1. 81% Anime Ace — Regular fiable | IN A FUTURE
+  2. 77% Bubble Sans X — Tilt fiable | AND HUMANS WERE ABLE
+  3. 83% Bubble Sans X — Tilt fiable | THEY NOW
+  4. 77% Takezo — Black fiable | PEOPLE WERE
+  5. 70% Jua — Regular fiable | EXCITEMENT.
+  6. 78% Expressway — Regular fiable | FULFILL THEIR
+  7. 76% Takezo — Black fiable | PEOPLE WERE
+  8. 79% Anime Ace — Regular fiable | SUDDENLY
+IMAGEN: 009_1_8t_P.png  lineas=21  bloques=5
+  1. 56% Wyld Stallyns Bold — Bold | REALLY? OMG!
+  2. 63% Bubble Sans X — Tilt fiable | I DON'T FAIL THE CHALLENGE, RIGHT?
+  3. 57% Komika Jam — Regular | I'LL JUST PLAY VIDEO GAMES AS
+  4. 68% Bubble Sans X — Tilt fiable | AND THANK YOU FOR SENDING ME
+  5. 65% Ortica Linear — Bold fiable | @AVERAGEEE
+IMAGEN: 010_1_9t_P.png  lineas=5  bloques=3
+  1. 77% Bubble Sans X — Tilt fiable | WHO COULD IT BE...?
+  2. 71% VTC Letterer Pro — Regular fiable | NOVEMBERO
+  3. 67% Ortica Linear — Bold fiable | @AVERAGEEE
+IMAGEN: 011_1_10t_P.png  lineas=16  bloques=3
+  1. 60% Bubble Sans X — Tilt fiable | 1 HAVEN'T ORDERED ANYTHING.
+  2. 62% Qilka — Bold fiable | IN THE NIGHT! THEIR CUSTOMER
+  3. 64% Ortica Linear — Bold fiable | @AVERAGEEE
+IMAGEN: 012_1_11t_P.png  lineas=5  bloques=4
+  1. 68% Bubble Sans X — Bold fiable | W-WHAT THE...
+  2. 58% Komika Text — Regular | SERIOLSLY?
+  4. 67% Ortica Linear — Bold fiable | @AVERAGEEE
+IMAGEN: 013_1_12t_P.png  lineas=17  bloques=6
+  1. 65% Action Man — Regular fiable | CATER
+  2. 72% Bubble Sans X — Bold Italic fiable | JESUS CHRIST DUDE, T.M.I.
+  3. 50% Anime Ace — Italic | HIMEGA! DID YOUSLEEP WELL?~
+  4. 73% Comic Book Commando Bold Italic — Bold Italic fiable | YEAH UH, I WANTED TO ASK.
+  5. 61% Komika Text Kaps — Bold Italic fiable | ISTHAT A... COLLAR?
+  6. 64% Ortica Linear — Bold fiable | @AVERAGEEE
+IMAGEN: 014_1_13t_P.png  lineas=41  bloques=5
+  1. 57% Bubble Sans X — Bold | A BOX THAT CONTAINED THIS COLLAR
+  2. 68% Comic Book Commando Italic — Italic fiable | FOR A WALK, GO TO THE GYM...
+  3. 78% Komika Text Kaps — Bold fiable | BACK OUT. RIGHT?
+  4. 74% Takezo — Black fiable | CHALLENGE, BUT THE PAPER DIDN'T
+  5. 68% Ortica Linear — Bold fiable | @AVERAGEEE
+IMAGEN: 015_1_14t_P.png  lineas=34  bloques=4
+  1. 69% Grandstander — Regular fiable | *CLICK*
+  2. 73% Bubble Sans X — Tilt fiable | HUH? OH, UH, IT ASKED ME TO SETUP
+  3. 67% Komika Text — Bold Italic fiable | MEGA'S EYES, THEY... HUH...
+  4. 67% Ortica Linear — Bold fiable | @AVERAGEEE
+IMAGEN: 016_1_15t_P.png  lineas=50  bloques=8
+  1. 63% Komika Hand — Bold Italic fiable | ANYWAX NOW THAT THAT'S DONE,
+  2. 66% Comic Book Commando Bold Italic — Bold Italic fiable | I'LL ALSO RESTRICT THIS CHAT
+  3. 75% Bubble Sans X — Bold Italic fiable | MOST OF THEM WILLSHOW UP
+  4. 74% OpenDyslexic — Regular fiable | SILLY!
+  5. 67% Jost* — Book fiable | PROGRESS:
+  6. 65% Komika Text — Bold Italic fiable | SUPPOSED TO DO WHAT IT SAYS!
+  7. 68% Bubble Sans X — Tilt fiable | THANKS FOR THAT! IT'LL BE
+  8. 63% Ortica Linear — Bold fiable | @AVERAGEEE
+IMAGEN: 017_1_16t_P.png  lineas=15  bloques=6
+  1. 63% Komika Jam — Regular fiable | LET'S GET STARTED!
+  2. 36% VTC Letterer Pro — Regular | LETSSEEIFIT WORKS!
+  3. 67% Jost* — Book fiable | PROGRESS:
+  4. 68% Komika Parch — Regular fiable | OH, THANK YOU!
+  5. 79% Comic Book — Italic fiable | TEEHEE,
+  6. 67% Ortica Linear — Bold fiable | @AVERAGEEE
+IMAGEN: 018_2t_P.png  lineas=7  bloques=3
+  1. 74% VTC Letterer Pro — Regular fiable | 3SUBS
+  2. 58% Action Man — Italic | WHATEVERJUST PLAY STHELSE
+  3. 67% Ortica Linear — Bold fiable | @AVERAGEEE
+IMAGEN: 02_0001b.jpg  lineas=32  bloques=12
+  1. 45% Noto Sans KR — Regular | 망치기로 했다.
+  2. 46% Noto Sans KR — Regular | 카야랑은
+  3. 70% Noto Sans JP — Regular fiable | 非通知設定
+  4. 80% Noto Sans SC — Regular fiable | 携带
+  5. 84% Noto Sans JP — Regular fiable | 拒否
+  6. 41% Anime Ace — Italic | HUH?!
+  7. 47% Noto Sans KR — Regular | 발신인
+  8. 94% Anime Ace 2.0 BB — Regular fiable | <3
+  9. 36% Destroya — Regular | XMs
+  10. 44% Noto Sans KR — Regular | 가족들이
+  11. 32% Cartoon Town Personal Use — Regular | LIWAAAH?!
+  12. 41% Komika Title - Brush — Regular | 41, 4
+IMAGEN: 1.png  lineas=14  bloques=14
+IMAGEN: 14_STARBREAKER_EN_PAGE_014.png  lineas=4  bloques=2
+  1. 80% Komika Hand — Bold fiable | THE
+  2. 79% Comic Mono — Normal fiable | patreon.com/MrMelted
+IMAGEN: 1822_2026_06_15_Wendys_Dream_1871_1885_by_AlavGTS_1345383663_4.webp  lineas=17  bloques=9
+  1. 36% BULKY BOOK — One | THE ROG HEAD
+  2. 64% Carter One — Regular fiable | S ITALIAN DELI
+  3. 59% Comic Queens — Italic | RAVIOLI
+  4. 46% Chicle — Regular | THE HOG'
+  5. 79% Caveat Brush — Regular fiable | THAT...
+  6. 77% Bubble Sans X — Tilt fiable | REPAY ME? NO NEED FOR THAT.
+  7. 29% Mourier — Medium | * Pasta
+  8. 41% Blackout — Two AM | Morzaree
+  9. 49% Blackout Sunrise — Regular | HOMEM
+IMAGEN: 18_STARBREAKER_EN_PAGE_018.png  lineas=3  bloques=3
+  1. 52% Skatone — Regular | WAIT.
+  2. 30% Komika Title - Paint — Regular | I'M FLYING!?
+  3. 79% Comic Mono — Normal fiable | patreon.com/MrMelted
+IMAGEN: 1902_2026_07_30_Wendys_Dream_1938_1947_by_AlavGTS_1362507911_2.webp  lineas=7  bloques=2
+  1. 53% Do Hyeon — Regular | BEL WENT TO THE CLOSEST MIRROR TO BEGIN...
+  2. 77% Bubble Sans X — Bold fiable | COUNT THE BULGES AND STRETCHED
+IMAGEN: 1997_2026_09_23_Wendys_Dream_2018_2035_by_AlavGTS_1383946177_18.webp  lineas=12  bloques=3
+  1. 75% Patrick Hand SC — Regular fiable | IT AT LEAST, HEHE.
+  2. 74% Takezo — Bold fiable | ABOUT THAT, WENDY. I CAN'T PIC-
+  3. 80% Anime Ace — Regular fiable | OH, SHUSH,
+IMAGEN: 244.jpg  lineas=11  bloques=2
+  1. 70% Bubble Sans — Regular fiable | RIGHT NOW, CHRISTIE? CAN YOU
+  2. 68% QR Ames Beta — Regular fiable | POINTING AT HER... NOW CAN YOU
+IMAGEN: 30_STARBREAKER_EN_PAGE_030.png  lineas=6  bloques=5
+  1. 83% Bubble Sans X — Bold fiable | BEST
+  2. 51% Takezo — Black | BIRTHDAY
+  3. 59% Cartoon Comic — Italic | EVER!
+  4. 72% QR Ames Beta — Regular fiable | THAT WAS A
+  5. 79% Comic Mono — Normal fiable | patreon .com/MrMelted
+IMAGEN: 32_STARBREAKER_EN_PAGE_032.png  lineas=7  bloques=5
+  1. 53% BadaBoom BB — Regular | HELP!
+  2. 51% Sedgwick Ave — Regular | CRASH!
+  3. 77% QR Ames Beta — Regular fiable | THE NICER IT FELT!
+  4. 70% Bubble Sans X — Tilt fiable | THEIR LIVES BETTER!
+  5. 78% Comic Mono — Normal fiable | patreon.com/MrMelted
+IMAGEN: OKF-6.jpg  lineas=7  bloques=2
+  1. 69% Atkinson Hyperlegible — Italic fiable | 6. "Could you see any different of me?"...
+  2. 60% Sriracha — Regular | https://www·deviantart·com/harafung
+IMAGEN: Screenshot 2026-12-09 055915.png  lineas=6  bloques=6
+IMAGEN: Screenshot 2026-12-09 064826.png  lineas=6  bloques=6
+  3. 56% Cartoon Silhouettes — Regular | MEN
+IMAGEN: 01_sample_d888487d97ae384b624b329a7ec1276d.png  lineas=21  bloques=7
+  1. 71% Comic Relief — Bold fiable | DIPPER, I NEED HELP.
+  2. 35% BULKY BOOK — One | fuck you
+  3. 89% Comic Relief — Bold fiable | fuck something and your ass
+  4. 79% SF Cartoonist Hand — Bold fiable | okey
+  5. 88% Comic Relief — Bold fiable | go outside with this thing
+  6. 55% Boogaloo — Regular | i love you <3
+  7. 57% CARTOON IDOL — Regular | HEHE.
+IMAGEN: 02_sample_c7091ea4baba51c2a9c7f442cb9f5704.png  lineas=21  bloques=11
+  1. 33% Boeticher — Regular | U ARE SOCH
+  2. 36% Manga Speak — Bold | BEING SUCHA
+  3. 32% Comic Strip — Regular | GOOD
+  4. 42% Permanent Marker — Regular | Dick
+  5. 43% Edo — Regular | COVER
+  6. 38% In-House Edition Condense Ital — Condensed Italic | OC
+  7. 37% BULKY BOOK — One | DOMN
+  8. 45% Walter Turncoat — Regular | 6 you
+  9. 40% Bubblegum Sans — Regular | NOT
+  10. 27% Ma Shan Zheng — Regular | WHORE
+  11. 27% Nanum Pen — Regular | ESIST, LOUE
+IMAGEN: 03_sample_bf9f2e3ee73e648032a06dca37a77624.png  lineas=10  bloques=2
+  1. 87% Comic Relief — Bold fiable | look all this mees Dipp, all your slimy...
+  2. 44% Xtradex — Regular | EED
+IMAGEN: 04_sample_a89de66f66efce6a243e1fb78064f8ea.png  lineas=9  bloques=2
+  1. 76% Comic Relief — Bold fiable | OH COME ON DIPPER, I WAS ALMOST THERE
+  2. 67% SF Cartoonist Hand — Bold fiable | lemme see that ass
+IMAGEN: 05_sample_9e46d80c77055ea533c2d3c220f538a9.png  lineas=19  bloques=3
+  1. 70% Comic Relief — Bold fiable | whole town, even counting Wendy's.
+  2. 90% Comic Relief — Bold fiable | oh god i do not remember
+  3. 81% Jua — Regular fiable | giant ass in my glans
+IMAGEN: 06_sample_a792c8fa6feff5886d9bd84f0fd71327.png  lineas=3  bloques=2
+  1. 26% Chicle — Regular | AAALN
+  2. 33% Comic Roasting — Regular | XT
+IMAGEN: 07_sample_c46efc971e103a212d35ef258d77a40d.png  lineas=1  bloques=1
+  1. 10% Noto Sans JP — Regular | CAて
+IMAGEN: 08_sample_6ffffe3ea2562fe1bc2957ad1210f209.png  lineas=1  bloques=1
+  1. 32% SF Cartoonist Hand — Bold Italic | nO
+IMAGEN: 09_sample_a7554b02bd774cb363708eb99afb7789.png  lineas=11  bloques=2
+  1. 76% SF Cartoonist Hand — Bold fiable | mess, and you will have to clean up
+  2. 85% Apfel Grotezk — Fett fiable | Fembro
+IMAGEN: 10_501651f214892e082b8e5648e0b3cdd0.png  lineas=20  bloques=4
+  1. 80% Bubblegum Sans — Regular fiable | WHERE THE FUCK
+  2. 87% Balsamiq Sans — Regular fiable | happen
+  3. 79% Comic Neue — Bold fiable | ...okey, Wendy, could
+  4. 54% Bad Comic — Regular | surel.
+IMAGEN: 11_adfe062167d716ee9cfad01dc77509d3.png  lineas=16  bloques=8
+  1. 42% Comic Mono — Normal | ANYWAYS.
+  2. 28% Creepster — Regular | HEHE...
+  3. 37% Kurato — Regular | WHA E
+  4. 80% Jost* — Bold fiable | FUCKING ASS)
+  5. 38% Blackout — Two AM | are just 1
+  6. 72% Do Hyeon — Regular fiable | maybe you can help me with my problem, ...
+  7. 74% Black Ops One — Regular fiable | he come?
+  8. 74% Roboto Condensed — Regular fiable | my-thick cock
+IMAGEN: 12_8181793413f0d8e6bd778113782e469f.png  lineas=19  bloques=5
+  1. 65% Jua — Regular fiable | yes yes, 'l sit on your face il you hel...
+  2. 70% Comic Neue — Bold fiable | i fucked with almost all the people in ...
+  3. 79% Balsamiq Sans — Regular fiable | happening
+  4. 79% Balsamiq Sans — Regular fiable | motherfucking
+  5. 47% Qilka — Bold | what?
+IMAGEN: 13_f080dd19f762c138588c8ee9abd61073.png  lineas=3  bloques=1
+  1. 39% Comic Roasting — Regular | YOU!
+IMAGEN: 14_sample_60246bb1e614cb3d5a09379bf2ad7b38.png  lineas=12  bloques=2
+  1. 31% BULKY BOOK — One | Look AT ME DiPPER!
+  2. 32% Patrick Hand SC — Regular | i'n YoURS!!
+IMAGEN: 15_sample_0494c2b0218c08a7a81ea46f930df3e5.png  lineas=10  bloques=4
+  1. 50% Adam Warren pro — Bold | FUCK
+  2. 50% Adam Warren pro — Bold | FUCK
+  3. 46% In-House Edition Bold — Bold | ARE
+  4. 55% Mansalva — Regular | hey sixen,
+IMAGEN: image0.webp  lineas=1  bloques=1
+  1. 74% Xtradex — Regular fiable | STEP
+IMAGEN: images.jpg  lineas=2  bloques=2
+  1. 88% Ortica Linear — Bold fiable | 1
+  2. 25% Noto Sans JP — Regular | 終わりのセラフ
+IMAGEN: my_mega_micro_life_8_6_by_boomgts_dhrlv31-fullview.jpg  lineas=67  bloques=23
+  1. 75% DigitalStrip — Regular fiable | COME ON VAL!
+  2. 41% Manga Speak — Bold | DEGRADING...
+  3. 58% DigitalStrip — Regular | MORE TOE WIGGLING!
+  4. 68% Mattone — Regular fiable | GIVE THOSE
+  5. 76% Comic Neue — Bold fiable | ANYONE WHO
+  6. 81% Comic Book Commando — Regular fiable | LATER
+  7. 62% PWCartoonist — Medium fiable | THE ONLY THING
+  8. 74% Komika Text Kaps — Regular fiable | WITH SOME
+  9. 28% Blackout — Two AM | STOMP
+  10. 74% Anime Ace 2.0 BB — Regular fiable | UGH...
+  11. 69% Comic Neue — Bold fiable | OF PAYBACK...
+  12. 78% Takezo — Bold fiable | PUT ON ONE OF
+  13. 41% Nanum Pen — Regular | WHAT THE-?!?
+  14. 79% Sniglet — Regular fiable | ANIMAL
+  15. 74% Comic Book Commando — Regular fiable | YOU BLATHERING
+  16. 60% Architects Daughter — Regular fiable | ARE YOU INSANE?
+  17. 80% Comic Neue — Bold fiable | WELL,
+  18. 79% DigitalStrip — Regular fiable | OF THOSE!
+  19. 76% Comic Book Commando — Regular fiable | THAT DOESN'T SOUND
+  20. 81% Comic Book Commando — Regular fiable | LATER
+  21. 39% VTC Letterer Pro — Regular | SEE FOR
+  22. 76% DigitalStrip — Regular fiable | THE LESSER O' TWO
+  23. 75% Takezo — Bold fiable | YOU'D COME
+IMAGEN: ttkxwb26bt9e1.jpg  lineas=25  bloques=7
+  1. 69% Noto Sans SC — Regular fiable | lettering
+  2. 59% Coconat — Regular | FI N ISH ED
+  3. 76% SF Cartoonist Hand — Bold fiable | Kii-
+  4. 61% Aujournuit — Regular fiable | Hmm?
+  5. 78% Ortica Linear — Bold fiable | TODAY 'S
+  6. 65% Roboto Condensed — Light fiable | DOG!!
+  7. 61% Kalam — Regular fiable | MEET YOU
+TOTAL: 188 bloques | media 62% | >=60%: 119 | >=70%: 75 | fiables: 119
+UTILIZABLES (>=8 letras): 110 bloques | media 67% | >=60%: 88 | >=70%: 50

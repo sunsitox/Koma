@@ -10,6 +10,7 @@
 #include <QFile>
 #include <QPainter>
 #include <QPainterPath>
+#include <QRawFont>
 #include <QSettings>
 #include <QStringList>
 #include <QTcpServer>
@@ -391,6 +392,7 @@ private slots:
     void fontMatcherOnomatopoeiaAndSmallCrops();
     void fontMatcherRecognizesCjkScripts_data();
     void fontMatcherRecognizesCjkScripts();
+    void fontMatcherSuggestsLatinStyleForCjkCrop();
     void fontMatcherFillsFiveWithOnlyOneWeight();
     void fontMatcherToleratesOutlineAndStretch();
     void fontLibraryRejectsMissingFolderAndDisables();
@@ -1685,6 +1687,89 @@ void CoreTest::fontMatcherRecognizesCjkScripts()
                                 .arg(family, text)
                                 .arg(best.score)
                                 .arg(described.join(QStringLiteral(", ")))));
+}
+
+void CoreTest::fontMatcherSuggestsLatinStyleForCjkCrop()
+{
+    const QString cjkFamily = QStringLiteral("Microsoft YaHei");
+    if (!QFontDatabase::families().contains(cjkFamily))
+        QSKIP("La tipografía CJK de la prueba no está instalada");
+    const QStringList styles = QFontDatabase::styles(cjkFamily);
+    QString style;
+    for (const QString &candidate : styles) {
+        if (candidate.compare(QStringLiteral("Regular"), Qt::CaseInsensitive) == 0) {
+            style = candidate;
+            break;
+        }
+    }
+    if (style.isEmpty())
+        style = styles.value(0);
+    QVERIFY(!style.isEmpty());
+
+    et::PluginManager plugins;
+    plugins.loadFromDirectory(QStringLiteral(ET_PLUGIN_DIR));
+    et::IFontMatcher *matcher = plugins.fontMatcher(QStringLiteral("system-fonts"));
+    QVERIFY2(matcher, "No se cargó el comparador tipográfico");
+
+    // Recorte CJK real: la búsqueda normal lo identifica como CJK; la de
+    // estilo entre alfabetos debe proponer fuentes latinas parecidas.
+    const QString text = QStringLiteral("这是最后一次。");
+    QFont font = QFontDatabase::font(cjkFamily, style, 46);
+    font.setStyleStrategy(QFont::PreferAntialias);
+    font.setHintingPreference(QFont::PreferNoHinting);
+    const QFontMetricsF metrics(font);
+    const QRectF bounds = metrics.boundingRect(text);
+    QImage crop(std::max(8, int(std::ceil(bounds.width())) + 28),
+                std::max(8, int(std::ceil(bounds.height())) + 28), QImage::Format_RGB32);
+    crop.fill(Qt::white);
+    {
+        QPainter painter(&crop);
+        painter.setRenderHint(QPainter::TextAntialiasing, true);
+        painter.setFont(font);
+        painter.setPen(Qt::black);
+        painter.drawText(QPointF(14.0 - bounds.left(), 16.0 - bounds.top()), text);
+        painter.end();
+    }
+
+    // Un destino no latino se rechaza con aviso y sin candidatas.
+    et::FontMatchRequest rejected;
+    rejected.crop = crop;
+    rejected.crossScript = true;
+    rejected.targetLanguage = QStringLiteral("ja");
+    const et::FontMatchResponse rejectedResponse = matcher->match(rejected);
+    QVERIFY(!rejectedResponse.ok);
+    QVERIFY(rejectedResponse.candidates.isEmpty());
+    QVERIFY(!rejectedResponse.error.isEmpty());
+
+    et::FontMatchRequest request;
+    request.crop = crop;
+    request.crossScript = true;
+    request.targetLanguage = QStringLiteral("es");
+    request.targetText = QStringLiteral("¡Hola! ¿Qué tal? Mañana te veo.");
+    const et::FontMatchResponse response = matcher->match(request);
+    QVERIFY2(response.ok, qUtf8Printable(response.error));
+    QVERIFY2(!response.candidates.isEmpty(), "Sin equivalentes de estilo para el recorte CJK");
+
+    const et::FontCandidate &best = response.candidates.first();
+    QStringList described;
+    for (int i = 0; i < qMin(5, static_cast<int>(response.candidates.size())); ++i) {
+        const et::FontCandidate &candidate = response.candidates.at(i);
+        described.append(candidate.family + QLatin1Char('=')
+                         + QString::number(candidate.score, 'f', 3));
+        const QString family = candidate.family.section(QStringLiteral(" — "), 0, 0);
+        const QString styleName = candidate.family.section(QStringLiteral(" — "), 1);
+        QVERIFY2(family != cjkFamily && !family.startsWith(QStringLiteral("Microsoft YaHei")),
+                 qUtf8Printable(QStringLiteral("Se coló la fuente CJK: %1").arg(candidate.family)));
+        // El equivalente debe ser latino, no una fuente CJK que también trae latín.
+        const QRawFont raw = QRawFont::fromFont(QFontDatabase::font(family, styleName, 16));
+        if (raw.isValid())
+            QVERIFY2(!raw.supportsCharacter(0x4E00),
+                     qUtf8Printable(QStringLiteral("Candidata con ideogramas: %1").arg(candidate.family)));
+    }
+    qInfo().noquote() << "cross" << cjkFamily << described.join(QStringLiteral(", "));
+    QVERIFY2(best.reliable, qUtf8Printable(described.join(QStringLiteral(", "))));
+    QVERIFY2(best.score >= 0.60,
+             qUtf8Printable(QStringLiteral("Similitud insuficiente: %1").arg(best.score)));
 }
 
 void CoreTest::fontMatcherToleratesOutlineAndStretch()

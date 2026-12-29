@@ -55,8 +55,12 @@ public:
     QString exportProvider() const;
     QString ocrLanguage() const;
     int ocrAlternatives() const;
+    bool ocrEnhanceImage() const;
     QString sourceLanguage() const;
     QString targetLanguage() const;
+
+    /// Umbral de confianza del OCR: bloques por debajo se ocultan en la lista (0-100).
+    int ocrConfidenceThreshold() const;
 
     QString endpoint() const;
     QString apiKey() const;
@@ -66,8 +70,11 @@ public:
     QStringList fontProviders() const;
     /// Cuántos resultados del comparador se muestran (5 de fábrica, hasta 20).
     int fontResultLimit() const;
+    bool onlineOnlyFonts() const;
     /// Idioma de la interfaz: "en" (predeterminado) o "es".
     QString uiLanguage() const;
+    /// Estilo de la interfaz: "light" (predeterminado) o "dark".
+    QString uiStyle() const;
 
 signals:
     /// El usuario pulsó «Aplicar»: los valores actuales se guardan y se usan
@@ -81,12 +88,16 @@ private:
     QLineEdit *m_fontFolder = nullptr;
     QSpinBox *m_fontResultLimit = nullptr;
     QComboBox *m_language = nullptr;
+    QComboBox *m_style = nullptr;
     QComboBox *m_translationProvider = nullptr;
     QComboBox *m_ocrProvider = nullptr;
     QComboBox *m_exporter = nullptr;
     QComboBox *m_ocrLanguage = nullptr;
     QComboBox *m_ocrAlternatives = nullptr;
+    QCheckBox *m_enhanceOcrCheck = nullptr;
     QComboBox *m_sourceLanguage = nullptr;
     QComboBox *m_targetLanguage = nullptr;
+    QSpinBox *m_confidenceThreshold = nullptr;
     QVector<QCheckBox *> m_providerChecks;
+    QCheckBox *m_onlineOnlyCheck = nullptr;
 };

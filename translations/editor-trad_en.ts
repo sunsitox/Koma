@@ -19,14 +19,6 @@
         <translation>Typography</translation>
     </message>
     <message>
-        <source>Muestra u oculta el panel de tipografías.</source>
-        <translation>Shows or hides the fonts panel.</translation>
-    </message>
-    <message>
-        <source>Abre el panel con las fuentes parecidas al bloque seleccionado.</source>
-        <translation>Opens the panel with fonts close to the selected block.</translation>
-    </message>
-    <message>
         <source>No se pudo leer la carpeta de tipografías:
 %1</source>
         <translation>Could not read the fonts folder:
@@ -193,10 +185,6 @@
         <translation>No exporter</translation>
     </message>
     <message>
-        <source>%1  %2  %3</source>
-        <translation>%1  %2  %3</translation>
-    </message>
-    <message>
         <source>Bloque %1 de %2</source>
         <translation>Block %1 of %2</translation>
     </message>
@@ -295,10 +283,6 @@
     <message>
         <source>El proyecto tiene cambios sin guardar. ¿Quieres guardarlos?</source>
         <translation>The project has unsaved changes. Save them?</translation>
-    </message>
-    <message>
-        <source>Bloque %1: X %2 · Y %3 · %4 × %5 px · Leer (Ctrl+Shift+R) lo vuelve a leer</source>
-        <translation>Block %1: X %2 · Y %3 · %4 × %5 px · Read (Ctrl+Shift+R) reads it again</translation>
     </message>
     <message>
         <source>Acerca de Koma</source>
@@ -705,6 +689,278 @@ Continue?</translation>
         <source>El traductor no devolvió ninguna traducción.</source>
         <translation>The translator returned no translation.</translation>
     </message>
+    <message>
+        <source>Añadir región con lazo</source>
+        <translation>Add region with lasso</translation>
+    </message>
+    <message>
+        <source>Dibuja a mano el contorno del bloque.</source>
+        <translation>Draw the block outline by hand.</translation>
+    </message>
+    <message>
+        <source>Unir con el bloque siguiente</source>
+        <translation>Merge with next block</translation>
+    </message>
+    <message>
+        <source>Fusiona el bloque seleccionado con el siguiente: texto unido y caja envolvente.</source>
+        <translation>Merge the selected block with the next one: combined text and bounding box.</translation>
+    </message>
+    <message>
+        <source>&amp;Editar</source>
+        <translation>&amp;Edit</translation>
+    </message>
+    <message>
+        <source>Deshacer</source>
+        <translation>Undo</translation>
+    </message>
+    <message>
+        <source>Rehacer</source>
+        <translation>Redo</translation>
+    </message>
+    <message>
+        <source>Inclinación</source>
+        <translation>Tilt</translation>
+    </message>
+    <message>
+        <source>Gira el bloque alrededor de su centro. El OCR y la comparación de tipografías leen la zona enderezada.</source>
+        <translation>Rotate the block around its center. OCR and font matching read the straightened area.</translation>
+    </message>
+    <message>
+        <source>Aplicar lectura alternativa</source>
+        <translation>Apply alternative reading</translation>
+    </message>
+    <message>
+        <source>Buscar equivalente en otro abecedario</source>
+        <translation>Search for an equivalent in another alphabet</translation>
+    </message>
+    <message>
+        <source>Compara grosor, contraste y tipo de trazo del recorte con fuentes en español, inglés, francés… Solo se ejecuta si lo pides.</source>
+        <translation>Compare the crop&#x27;s weight, contrast and stroke type with fonts in Spanish, English, French… Only runs when you ask for it.</translation>
+    </message>
+    <message>
+        <source>Apoyar en Ko-fi</source>
+        <translation>Support on Ko-fi</translation>
+    </message>
+    <message>
+        <source>Mover o cambiar bloque</source>
+        <translation>Move or change block</translation>
+    </message>
+    <message>
+        <source>%1  %2  %3  %4</source>
+        <translation>%1  %2  %3  %4</translation>
+    </message>
+    <message>
+        <source>Similitudes de estilo en alfabeto latino: parecido aproximado, no es la fuente original.</source>
+        <translation>Style similarities in the Latin alphabet: approximate match, not the original font.</translation>
+    </message>
+    <message>
+        <source>Equivalente de estilo en alfabeto latino (parecido aproximado, no es la fuente original)</source>
+        <translation>Style equivalent in the Latin alphabet (approximate match, not the original font)</translation>
+    </message>
+    <message>
+        <source>%1 · estilo %2 %</source>
+        <translation>%1 · style %2 %</translation>
+    </message>
+    <message>
+        <source> · parecido bajo</source>
+        <translation> · low similarity</translation>
+    </message>
+    <message>
+        <source>Equivalente %1. %2</source>
+        <translation>Equivalent %1. %2</translation>
+    </message>
+    <message>
+        <source>Instalar</source>
+        <translation>Install</translation>
+    </message>
+    <message>
+        <source>Instalar fuente</source>
+        <translation>Install font</translation>
+    </message>
+    <message>
+        <source>No se encontró el archivo de la fuente %1.</source>
+        <translation>Font file %1 was not found.</translation>
+    </message>
+    <message>
+        <source>Fuente %1 instalada.</source>
+        <translation>Font %1 installed.</translation>
+    </message>
+    <message>
+        <source>No se pudo instalar %1.</source>
+        <translation>Could not install %1.</translation>
+    </message>
+    <message>
+        <source>Desinstalar</source>
+        <translation>Uninstall</translation>
+    </message>
+    <message>
+        <source>Desinstalar fuente</source>
+        <translation>Uninstall font</translation>
+    </message>
+    <message>
+        <source>%1 está instalada en el sistema y Koma no puede quitarla desde aquí.</source>
+        <translation>%1 is installed system-wide and Koma cannot remove it from here.</translation>
+    </message>
+    <message>
+        <source>%1 no está instalada en este equipo.</source>
+        <translation>%1 is not installed on this computer.</translation>
+    </message>
+    <message>
+        <source>Fuente %1 desinstalada.</source>
+        <translation>Font %1 uninstalled.</translation>
+    </message>
+    <message>
+        <source>No se pudo desinstalar %1.</source>
+        <translation>Could not uninstall %1.</translation>
+    </message>
+    <message>
+        <source>Cambios</source>
+        <translation>Changes</translation>
+    </message>
+    <message>
+        <source>Bloque %1: X %2 · Y %3 · %4 × %5 px · %6° · Leer (Ctrl+Shift+R) lo vuelve a leer</source>
+        <translation>Block %1: X %2 · Y %3 · %4 × %5 px · %6° · Read (Ctrl+Shift+R) reads it again</translation>
+    </message>
+    <message>
+        <source>Bloque %1 girado a %2°. El OCR leerá la zona enderezada.</source>
+        <translation>Block %1 rotated to %2°. OCR will read the straightened area.</translation>
+    </message>
+    <message>
+        <source>Girar bloque</source>
+        <translation>Rotate block</translation>
+    </message>
+    <message>
+        <source>Dibuja el contorno del bloque sobre la imagen.</source>
+        <translation>Draw the block outline on the image.</translation>
+    </message>
+    <message>
+        <source>Separar bloque</source>
+        <translation>Split block</translation>
+    </message>
+    <message>
+        <source>Selecciona un bloque con otro debajo para unirlos.</source>
+        <translation>Select a block with another one below it to merge them.</translation>
+    </message>
+    <message>
+        <source>Bloques unidos.</source>
+        <translation>Blocks merged.</translation>
+    </message>
+    <message>
+        <source>Unir bloques</source>
+        <translation>Merge blocks</translation>
+    </message>
+    <message>
+        <source>Mover bloque</source>
+        <translation>Move block</translation>
+    </message>
+    <message>
+        <source>Cambiar estado</source>
+        <translation>Change status</translation>
+    </message>
+    <message>
+        <source>Nueva escena</source>
+        <translation>New scene</translation>
+    </message>
+    <message>
+        <source>Cambiar escena</source>
+        <translation>Change scene</translation>
+    </message>
+    <message>
+        <source>Traducir</source>
+        <translation>Translate</translation>
+    </message>
+    <message>
+        <source>Selecciona un bloque para buscar un equivalente de estilo.</source>
+        <translation>Select a block to search for a style equivalent.</translation>
+    </message>
+    <message>
+        <source>Elige un idioma de destino con alfabeto latino (español, inglés, francés…) para buscar un equivalente de estilo.</source>
+        <translation>Choose a target language with a Latin alphabet (Spanish, English, French…) to search for a style equivalent.</translation>
+    </message>
+    <message>
+        <source>Comparando estilo con fuentes en alfabeto latino…</source>
+        <translation>Comparing style with fonts in the Latin alphabet…</translation>
+    </message>
+    <message>
+        <source>Búsqueda de estilo cancelada.</source>
+        <translation>Style search cancelled.</translation>
+    </message>
+    <message>
+        <source>No se pudo comparar el estilo</source>
+        <translation>Could not compare the style</translation>
+    </message>
+    <message>
+        <source>No hay fuentes latinas con esos glifos y un estilo parecido.</source>
+        <translation>No Latin fonts with those glyphs and a similar style.</translation>
+    </message>
+    <message>
+        <source>Sin equivalentes de estilo para este recorte.</source>
+        <translation>No style equivalents for this crop.</translation>
+    </message>
+    <message>
+        <source>%1 equivalentes de estilo. El más cercano es %2 (%3 % de parecido); no es la fuente original.</source>
+        <translation>%1 style equivalents. The closest is %2 (%3 % similar); it is not the original font.</translation>
+    </message>
+    <message>
+        <source>Edición de texto</source>
+        <translation>Text editing</translation>
+    </message>
+    <message>
+        <source>Leer región</source>
+        <translation>Read region</translation>
+    </message>
+    <message>
+        <source>Opciones de herramienta</source>
+        <translation>Tool options</translation>
+    </message>
+    <message>
+        <source>Forzar cuadrado</source>
+        <translation>Force square</translation>
+    </message>
+    <message>
+        <source>Colapsar/expandir panel</source>
+        <translation>Collapse/expand panel</translation>
+    </message>
+    <message>
+        <source>Bloques</source>
+        <translation>Blocks</translation>
+    </message>
+    <message>
+        <source>Detalle</source>
+        <translation>Details</translation>
+    </message>
+    <message>
+        <source>Tipografias</source>
+        <translation>Fonts</translation>
+    </message>
+    <message>
+        <source>Seleccionar y mover bloques</source>
+        <translation>Select and move blocks</translation>
+    </message>
+    <message>
+        <source>Crear bloque rectangular</source>
+        <translation>Create rectangular block</translation>
+    </message>
+    <message>
+        <source>Crear bloque con lazo</source>
+        <translation>Create block with lasso</translation>
+    </message>
+    <message>
+        <source>Opciones de seleccion</source>
+        <translation>Selection options</translation>
+    </message>
+    <message>
+        <source>Restablecer diseno</source>
+        <translation>Reset layout</translation>
+    </message>
+    <message>
+        <source>Vuelve a colocar los paneles en su posicion inicial.</source>
+        <translation>Return panels to their initial position.</translation>
+    </message>
+    <message>
+        <source>&amp;Ver</source>
+        <translation>&amp;View</translation>
+    </message>
 </context>
 <context>
     <name>OnlineFonts</name>
@@ -735,18 +991,6 @@ Continue?</translation>
     <message>
         <source>No se pudo extraer %1: %2</source>
         <translation>Could not extract %1: %2</translation>
-    </message>
-    <message>
-        <source>Licencia por fuente. Revisa la ficha antes de usarla.</source>
-        <translation>License per font. Check its page before use.</translation>
-    </message>
-    <message>
-        <source>Licencias abiertas (OFL u otras). Revisa el archivo de licencia.</source>
-        <translation>Open licenses (OFL or others). Check the license file.</translation>
-    </message>
-    <message>
-        <source>GitHub (fuentes abiertas)</source>
-        <translation>GitHub (open fonts)</translation>
     </message>
 </context>
 <context>
@@ -1047,10 +1291,6 @@ Run: py -3 tools/fetch_ocr_deps.py</translation>
         <translation>Translation</translation>
     </message>
     <message>
-        <source>El texto reconocido se envía al servidor de traducción; la imagen nunca se envía.</source>
-        <translation>Recognized text is sent to the translation server; the image is never sent.</translation>
-    </message>
-    <message>
         <source>Sin carpeta: solo catálogo y fuentes instaladas</source>
         <translation>No folder: catalog and installed fonts only</translation>
     </message>
@@ -1118,6 +1358,74 @@ Run: py -3 tools/fetch_ocr_deps.py</translation>
         <source>Se muestran solo los mejores resultados del comparador. De fábrica son 5; súbelo hasta 20 si quieres ver más alternativas.</source>
         <translation>Only the best comparator results are shown. The default is 5; raise it up to 20 if you want to see more alternatives.</translation>
     </message>
+    <message>
+        <source>Mejorar imagen antes del OCR</source>
+        <translation>Enhance image before OCR</translation>
+    </message>
+    <message>
+        <source>Aplica auto-contraste, nitidez, corrección de gamma y ampliación en regiones pequeñas antes de enviar la imagen al motor OCR.</source>
+        <translation>Applies auto-contrast, sharpening, gamma correction and upscaling on small regions before sending the image to the OCR engine.</translation>
+    </message>
+    <message>
+        <source>Mejora de imagen:</source>
+        <translation>Image enhancement:</translation>
+    </message>
+    <message>
+        <source>El texto reconocido se envía al servidor configurado; la imagen nunca se envía.</source>
+        <translation>Recognized text is sent to the configured server; the image is never sent.</translation>
+    </message>
+    <message>
+        <source>Umbral de confianza</source>
+        <translation>Confidence threshold</translation>
+    </message>
+    <message>
+        <source>Ocultar bloques por debajo de:</source>
+        <translation>Hide blocks below:</translation>
+    </message>
+    <message>
+        <source>Los bloques con confianza menor se ocultan de la lista pero no se borran. 0 = mostrar todos.</source>
+        <translation>Blocks with lower confidence are hidden from the list but are not deleted. 0 = show all.</translation>
+    </message>
+    <message>
+        <source>Idiomas</source>
+        <translation>Languages</translation>
+    </message>
+    <message>
+        <source>Opciones avanzadas (depuración, rendimiento, exportación) se añadirán aquí.</source>
+        <translation>Advanced options (debugging, performance, export) will be added here.</translation>
+    </message>
+    <message>
+        <source>Marcar todos</source>
+        <translation>Mark all</translation>
+    </message>
+    <message>
+        <source>Desmarcar todos</source>
+        <translation>Unmark all</translation>
+    </message>
+    <message>
+        <source>%1 de %2 activos</source>
+        <translation>%1 of %2 active</translation>
+    </message>
+    <message>
+        <source>Mostrar fuentes del dispositivo (instaladas en el sistema)</source>
+        <translation>Show device fonts (installed on the system)</translation>
+    </message>
+    <message>
+        <source>Cuando está activo, el comparador usa también las fuentes instaladas en el sistema. Si se desactiva, solo se usan las fuentes en línea.</source>
+        <translation>When enabled, the matcher also uses fonts installed on the system. When disabled, only online fonts are used.</translation>
+    </message>
+    <message>
+        <source> resultados</source>
+        <translation> results</translation>
+    </message>
+    <message>
+        <source>OCR</source>
+        <translation>OCR</translation>
+    </message>
+    <message>
+        <source>Avanzado</source>
+        <translation>Advanced</translation>
+    </message>
 </context>
 <context>
     <name>et</name>
@@ -1154,8 +1462,16 @@ Run: py -3 tools/fetch_ocr_deps.py</translation>
         <translation>License per font. Many personal use only.</translation>
     </message>
     <message>
-        <source>Solo manual: el ZIP pide una comprobación de Cloudflare en el navegador. La app no lo descarga.</source>
-        <translation>Manual only: the ZIP asks for a Cloudflare check in the browser. The app does not download it.</translation>
+        <source>Licencia por fuente. Revisa la ficha antes de usarla.</source>
+        <translation>License per font. Check its page before use.</translation>
+    </message>
+    <message>
+        <source>GitHub (fuentes abiertas)</source>
+        <translation>GitHub (open fonts)</translation>
+    </message>
+    <message>
+        <source>Licencias abiertas (OFL u otras). Revisa el archivo de licencia.</source>
+        <translation>Open licenses (OFL or others). Check the license file.</translation>
     </message>
 </context>
 <context>
@@ -1184,6 +1500,10 @@ Run: py -3 tools/fetch_ocr_deps.py</translation>
         <source>DeepL no devolvió ninguna traducción.</source>
         <translation>DeepL returned no translation.</translation>
     </message>
+    <message>
+        <source>DeepL no devolvió una línea por frase.</source>
+        <translation>DeepL did not return one line per sentence.</translation>
+    </message>
 </context>
 <context>
     <name>et::EdgeTranslatePlugin</name>
@@ -1200,10 +1520,6 @@ Run: py -3 tools/fetch_ocr_deps.py</translation>
         <translation>Translating</translation>
     </message>
     <message>
-        <source>Microsoft no respondió o devolvió %1 bloques para %2 frases.</source>
-        <translation>Microsoft did not respond or returned %1 blocks for %2 phrases.</translation>
-    </message>
-    <message>
         <source>Microsoft no respondió (HTTP %1).</source>
         <translation>Microsoft did not respond (HTTP %1).</translation>
     </message>
@@ -1214,6 +1530,14 @@ Run: py -3 tools/fetch_ocr_deps.py</translation>
     <message>
         <source>Microsoft no devolvió ninguna traducción.</source>
         <translation>Microsoft returned no translation.</translation>
+    </message>
+    <message>
+        <source>Microsoft no respondió o devolvió %1 bloques para 1 texto.</source>
+        <translation>Microsoft did not respond or returned %1 blocks for 1 text.</translation>
+    </message>
+    <message>
+        <source>Microsoft no devolvió una línea por frase.</source>
+        <translation>Microsoft did not return one line per sentence.</translation>
     </message>
 </context>
 <context>
@@ -1260,7 +1584,7 @@ Run: py -3 tools/fetch_ocr_deps.py</translation>
     </message>
     <message>
         <source>DaFont: licencia por fuente, muchas solo para uso personal. NO es apta para uso comercial sin permiso del autor: revisa la ficha.</source>
-        <translation>DaFont: per-font license, many personal use only. NOT for commercial use without the author&apos;s permission: check the page.</translation>
+        <translation>DaFont: per-font license, many personal use only. NOT for commercial use without the author&#x27;s permission: check the page.</translation>
     </message>
     <message>
         <source>Font Squirrel: verificado para uso comercial. Revisa la licencia de la ficha.</source>
@@ -1291,16 +1615,40 @@ Run: py -3 tools/fetch_ocr_deps.py</translation>
         <translation>Collletttivo: SIL Open Font License 1.1. Commercial use allowed.</translation>
     </message>
     <message>
-        <source>Descarga en línea (Google/Fontsource/Fontshare/Open Font Library/FontPicnic/Velvetyne/Collletttivo/DaFont/Font Squirrel): revisa la licencia de la ficha antes de uso comercial.</source>
-        <translation>Online download (Google/Fontsource/Fontshare/Open Font Library/FontPicnic/Velvetyne/Collletttivo/DaFont/Font Squirrel): check the page license before commercial use.</translation>
-    </message>
-    <message>
         <source>Fuente del sistema: comprueba su licencia antes de usarla.</source>
         <translation>System font: check its license before use.</translation>
     </message>
     <message>
         <source>Catálogo de cómic + fuentes instaladas</source>
         <translation>Comic catalog + installed fonts</translation>
+    </message>
+    <message>
+        <source>FontMeme: licencia por fuente. Revisa la ficha antes de uso comercial.</source>
+        <translation>FontMeme: per-font license. Check the page before commercial use.</translation>
+    </message>
+    <message>
+        <source>Font.Download: licencia por fuente. Revisa la ficha antes de uso comercial.</source>
+        <translation>Font.Download: per-font license. Check the page before commercial use.</translation>
+    </message>
+    <message>
+        <source>FontGet: licencia por fuente. Revisa la ficha antes de uso comercial.</source>
+        <translation>FontGet: per-font license. Check the page before commercial use.</translation>
+    </message>
+    <message>
+        <source>Fuente en línea: revisa la licencia de la ficha antes de uso comercial.</source>
+        <translation>Online font: check the page license before commercial use.</translation>
+    </message>
+    <message>
+        <source>Elige un idioma de destino en alfabeto latino (español, inglés, francés…) para buscar un equivalente de estilo.</source>
+        <translation>Choose a target language in the Latin alphabet (Spanish, English, French…) to search for a style equivalent.</translation>
+    </message>
+    <message>
+        <source>El recorte no tiene trazos suficientes para comparar estilo.</source>
+        <translation>The crop does not have enough strokes to compare style.</translation>
+    </message>
+    <message>
+        <source>Comparando estilo entre alfabetos</source>
+        <translation>Comparing style across alphabets</translation>
     </message>
 </context>
 <context>
@@ -1332,6 +1680,10 @@ Run: py -3 tools/fetch_ocr_deps.py</translation>
     <message>
         <source>Google no devolvió ninguna traducción.</source>
         <translation>Google returned no translation.</translation>
+    </message>
+    <message>
+        <source>Google no devolvió una línea por frase.</source>
+        <translation>Google did not return one line per sentence.</translation>
     </message>
 </context>
 <context>
@@ -1365,10 +1717,6 @@ Run: py -3 tools/fetch_ocr_deps.py</translation>
         <translation>offline</translation>
     </message>
     <message>
-        <source>El servidor devolvió %1 traducciones para %2 frases.</source>
-        <translation>The server returned %1 translations for %2 sentences.</translation>
-    </message>
-    <message>
         <source>Respuesta inesperada del servidor de traducción: %1</source>
         <translation>Unexpected translation server response: %1</translation>
     </message>
@@ -1379,6 +1727,14 @@ Run: py -3 tools/fetch_ocr_deps.py</translation>
     <message>
         <source>LibreTranslate (HTTP)</source>
         <translation>LibreTranslate (HTTP)</translation>
+    </message>
+    <message>
+        <source>El servidor devolvió %1 traducciones para 1 texto.</source>
+        <translation>The server returned %1 translations for 1 text.</translation>
+    </message>
+    <message>
+        <source>El servidor no devolvió una línea por frase.</source>
+        <translation>The server did not return one line per sentence.</translation>
     </message>
 </context>
 <context>

@@ -1,0 +1,21 @@
+Evidencia FontSpace en la app (2026-12-28)
+Comando UI reproducible: QT_QPA_PLATFORM=offscreen ./build/Koma.exe --font-provider-check docs/capturas-fontspace
+(Abre Ajustes, va a la pestaña Tipografías, desplaza hasta FontSpace, cambia la casilla, pulsa Aceptar y comprueba que persiste.)
+
+== Koma.exe --font-provider-check docs/capturas-fontspace ==
+FONTSPACE_UI_INICIAL: activo=0 total=13
+FONTSPACE_UI_PESTANA: pestana=4/5 titulo="Typography"
+FONTSPACE_UI: encontrada=1 visible=1 habilitada=1 marcable=1 texto="FontSpace" antes=0 despues=1 estado=OK
+FONTSPACE_PERSISTE_CAMBIO: esperado=1 guardado=1 -> OK
+FONTSPACE_PERSISTE_REINICIO: OK
+FONTSPACE_REABIERTO: visible=1 marcada=1 -> OK
+FONTSPACE_RESTAURADO: activo=0 -> OK
+FONTSPACE_UI_RESULTADO: OK
+
+Capturas actualizadas en docs/capturas-fontspace/:
+- ajustes-tipografias-fontspace.png: FontSpace desmarcada (13 de 19 activos).
+- ajustes-tipografias-fontspace-cambiada.png: FontSpace marcada tras pulsar la casilla (14 de 19 activos).
+- ajustes-tipografias-fontspace-reabierto.png: diálogo reabierto; FontSpace sigue marcada (persistió).
+
+== Koma.exe --check-plugins ==
+OK: base lista
