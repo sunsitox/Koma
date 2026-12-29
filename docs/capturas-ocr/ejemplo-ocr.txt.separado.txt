@@ -1,0 +1,5 @@
+1|115.5,90.5,134.5,29.7|116.1,90.5 250.1,93.2 249.5,120.2 115.5,117.5|Clean
+2|280.0,91.8,175.5,32.4|280.0,95.2 455.0,91.8 455.5,120.8 280.6,124.2|printed
+3|465.0,89.0,281.0,45.0|465.0,89.0 746.0,89.0 746.0,134.0 465.0,134.0 465.0,89.0|paragraph
+4|95.0,141.0,524.0,27.0|95.0,141.0 619.0,141.0 619.0,168.0 95.0,168.0 95.0,141.0|High contrast • single column • sans-serif
+5|76.0,258.0,1409.0,207.0|76.0,258.0 1443.0,258.0 1443.0,297.0 1403.0,297.0 1403.0,370.0 1485.0,370.0 1485.0,409.0 868.0,409.0 868.0,465.0 90.0,465.0 90.0,409.0 78.0,409.0 78.0,370.0 80.0,370.0 80.0,297.0 76.0,297.0|The coastal research station opens at 07:30 each morning. Scientists record wind speed, water temperature, and visibility before launching the survey boat. Sample ID CR-2048 is logged with every observation so the notes can be matched to the correct instrument reading.

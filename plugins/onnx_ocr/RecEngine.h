@@ -11,6 +11,10 @@
 
 namespace et {
 
+/// Reescala una imagen con filtro Lanczos de 3 lóbulos. Se usa para preparar
+/// el recorte de columnas estrechas antes de pasarlo al modelo.
+QImage lanczosResample(const QImage &source, int width, int height);
+
 struct Recognition {
     bool ok = false;
     QString text;
@@ -45,6 +49,11 @@ public:
     /// donde una letra se confunde con un dígito.
     Recognition recognize(const QImage &lineCrop, int inputHeight = 48);
 
+    /// Igual que `recognize`, pero reescala con un filtro Lanczos en vez del
+    /// suavizado de Qt. Conserva los bordes de los trazos finos y recupera
+    /// glifos pequeños (っ, ゃ, ー, ポ) en columnas estrechas.
+    Recognition recognizeLanczos(const QImage &lineCrop, int inputHeight = 48);
+
     /// Hasta `count` lecturas distintas de la misma línea, de mejor a peor.
     /// La primera es la de `recognize` (voraz); las demás salen de una
     /// búsqueda por haces sobre la salida CTC del modelo. Cuesta una pasada
@@ -57,7 +66,8 @@ public:
 private:
     /// Prepara el recorte e infiere: deja la salida CTC y su forma.
     bool runModel(const QImage &lineCrop, int inputHeight, std::vector<float> *output,
-                  std::vector<int64_t> *outputShape, QString *error);
+                  std::vector<int64_t> *outputShape, QString *error, bool lanczos = false);
+    Recognition recognizeImpl(const QImage &lineCrop, int inputHeight, bool lanczos);
 
     OnnxRunner m_session;
     QStringList m_dictionary;

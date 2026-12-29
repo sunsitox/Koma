@@ -145,7 +145,9 @@ QVector<DetectedLine> detectInMask(const Mask &mask, double scale, double minBan
     std::vector<Band> bands;
     int bandTop = -1;
     int lastActive = -1;
-    const int mergeGap = std::max(2, static_cast<int>(height * 0.004));
+    // Gap pequeño: une trazos rotos dentro de una línea, pero no une dos líneas
+    // de texto distintas (que suelen separarse por varios píxeles).
+    const int mergeGap = std::max(1, static_cast<int>(height * 0.0015));
     for (int y = 0; y < height; ++y) {
         const bool active = rowCounts[y] >= minRowInk;
         if (active) {
@@ -159,6 +161,57 @@ QVector<DetectedLine> detectInMask(const Mask &mask, double scale, double minBan
     }
     if (bandTop >= 0)
         bands.push_back({bandTop, lastActive});
+
+    // Parte bandas que mezclan varias líneas: busca valles de tinta dentro de
+    // una banda alta y corta solo si ambos trozos parecen líneas reales.
+    std::vector<Band> splitBands;
+    for (const Band &band : bands) {
+        const int bandHeight = band.bottom - band.top + 1;
+        if (bandHeight < static_cast<int>(minBandHeight * 2.2)) {
+            splitBands.push_back(band);
+            continue;
+        }
+        const int valleyInk = std::max(1, minRowInk / 3);
+        const int minPiece = std::max(2, static_cast<int>(minBandHeight));
+        int pieceTop = band.top;
+        int zeroRunStart = -1;
+        int zeroRun = 0;
+        bool splitDone = false;
+        for (int y = band.top; y <= band.bottom + 1; ++y) {
+            const bool low = (y > band.bottom) || (rowCounts[y] < valleyInk);
+            if (low) {
+                if (zeroRun == 0)
+                    zeroRunStart = y;
+                ++zeroRun;
+            } else {
+                if (zeroRun >= 1 && zeroRunStart > pieceTop) {
+                    const int topPiece = zeroRunStart - pieceTop;
+                    const int bottomPiece = band.bottom - y + 1;
+                    if (topPiece >= minPiece && bottomPiece >= minPiece) {
+                        long long topInk = 0;
+                        for (int r = pieceTop; r < zeroRunStart; ++r)
+                            topInk += rowCounts[r];
+                        const int bottomRows = band.bottom - y + 1;
+                        if (topInk > minRowInk * 2 && bottomRows >= minPiece) {
+                            splitBands.push_back({pieceTop, zeroRunStart - 1});
+                            pieceTop = y;
+                            splitDone = true;
+                        }
+                    }
+                }
+                zeroRun = 0;
+            }
+        }
+        if (!splitDone) {
+            splitBands.push_back(band);
+        } else {
+            if (band.bottom - pieceTop + 1 >= minPiece)
+                splitBands.push_back({pieceTop, band.bottom});
+            else if (!splitBands.empty())
+                splitBands.back().bottom = band.bottom;
+        }
+    }
+    bands = std::move(splitBands);
 
     const double maxBandHeight = height * kMaxBandHeightRatio;
 

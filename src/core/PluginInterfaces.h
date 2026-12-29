@@ -125,6 +125,18 @@ struct FontMatchRequest {
     /// El recorte es una columna vertical (japonés o chino): las letras van
     /// apiladas de arriba abajo y el comparador las girará con la candidata.
     bool vertical = false;
+    /// Búsqueda de estilo en otro abecedario: no compara la forma de las
+    /// letras (un ideograma no se parece a una «A»), sino medidas de estilo
+    /// del recorte contra fuentes del alfabeto de `targetLanguage`. Solo se
+    /// ejecuta cuando la interfaz lo pide; con false no cambia nada.
+    bool crossScript = false;
+    /// Código del idioma de destino ("es", "en", "fr"...). Define el
+    /// alfabeto de las candidatas. Vacío: español.
+    QString targetLanguage;
+    /// Texto de destino (la traducción del bloque) para comprobar que la
+    /// fuente tiene sus glifos y para la vista previa. Vacío: muestra del
+    /// idioma de destino.
+    QString targetText;
     TaskControl *control = nullptr;
 };
 

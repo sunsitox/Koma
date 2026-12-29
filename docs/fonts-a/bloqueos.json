@@ -1,0 +1,61 @@
+{
+ "date": "2026-12-27 00:50:14",
+ "red": [
+  {
+   "url": "https://api.fontsource.org/v1/fonts",
+   "status": 200,
+   "bytes": 4096
+  },
+  {
+   "url": "https://cdn.jsdelivr.net/fontsource/fonts/bangers@latest/latin-400-normal.ttf",
+   "status": 200,
+   "bytes": 4096
+  },
+  {
+   "url": "https://fonts.googleapis.com/css2?family=Comic+Neue:wght@400&display=swap",
+   "status": 200,
+   "bytes": 209
+  },
+  {
+   "url": "https://api.github.com/",
+   "status": 200,
+   "bytes": 2262
+  }
+ ],
+ "modelo_local_fuentes": {
+  "disponible": false,
+  "archivos_modelo_tipografia": [],
+  "modelos_encontrados": [
+   ".deps\\models\\cjk_rec.onnx",
+   ".deps\\models\\det.onnx",
+   ".deps\\models\\en_rec.onnx",
+   ".deps\\models\\eslav_rec.onnx",
+   ".deps\\models\\korean_rec.onnx",
+   ".deps\\models\\latin_rec.onnx",
+   ".deps\\models\\rec.onnx",
+   "build\\models\\cjk_rec.onnx",
+   "build\\models\\det.onnx",
+   "build\\models\\en_rec.onnx",
+   "build\\models\\eslav_rec.onnx",
+   "build\\models\\korean_rec.onnx",
+   "build\\models\\latin_rec.onnx",
+   "build\\models\\rec.onnx"
+  ],
+  "nota": "No hay modelo offline de identificacion de tipografias (DeepFont o similar). Los .onnx encontrados (build/models, .deps/models: det, rec, en_rec, cjk_rec...) son PP-OCR de deteccion/reconocimiento de texto, no clasifican la fuente."
+ },
+ "api_web": {
+  "whatfontis": {
+   "url": "https://www.whatfontis.com/api2/",
+   "status": 409,
+   "error": "HTTP 409 Conflict",
+   "body": "Include the API key in the JSON payload"
+  },
+  "myfonts_whatthefont": {
+   "url": "https://www.myfonts.com/pages/whatthefont",
+   "status": 200,
+   "bytes": 4096
+  },
+  "clave_api": "",
+  "bloqueo": "Sin clave API de WhatFontIs/WhatTheFont en el entorno. WhatFontIs responde con error de clave; WhatTheFont exige formulario web con subida de imagen y no ofrece API publica sin credenciales."
+ }
+}

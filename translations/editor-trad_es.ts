@@ -19,14 +19,6 @@
         <translation>Tipografías</translation>
     </message>
     <message>
-        <source>Muestra u oculta el panel de tipografías.</source>
-        <translation>Muestra u oculta el panel de tipografías.</translation>
-    </message>
-    <message>
-        <source>Abre el panel con las fuentes parecidas al bloque seleccionado.</source>
-        <translation>Abre el panel con las fuentes parecidas al bloque seleccionado.</translation>
-    </message>
-    <message>
         <source>No se pudo leer la carpeta de tipografías:
 %1</source>
         <translation>No se pudo leer la carpeta de tipografías:
@@ -189,10 +181,6 @@
         <translation>Sin exportador</translation>
     </message>
     <message>
-        <source>%1  %2  %3</source>
-        <translation>%1  %2  %3</translation>
-    </message>
-    <message>
         <source>Bloque %1 de %2</source>
         <translation>Bloque %1 de %2</translation>
     </message>
@@ -291,10 +279,6 @@
     <message>
         <source>El proyecto tiene cambios sin guardar. ¿Quieres guardarlos?</source>
         <translation>El proyecto tiene cambios sin guardar. ¿Quieres guardarlos?</translation>
-    </message>
-    <message>
-        <source>Bloque %1: X %2 · Y %3 · %4 × %5 px · Leer (Ctrl+Shift+R) lo vuelve a leer</source>
-        <translation>Bloque %1: X %2 · Y %3 · %4 × %5 px · Leer (Ctrl+Shift+R) lo vuelve a leer</translation>
     </message>
     <message>
         <source>Acerca de Koma</source>
@@ -705,6 +689,278 @@
         <source>El traductor no devolvió ninguna traducción.</source>
         <translation>El traductor no devolvió ninguna traducción.</translation>
     </message>
+    <message>
+        <source>Añadir región con lazo</source>
+        <translation>Añadir región con lazo</translation>
+    </message>
+    <message>
+        <source>Dibuja a mano el contorno del bloque.</source>
+        <translation>Dibuja a mano el contorno del bloque.</translation>
+    </message>
+    <message>
+        <source>Unir con el bloque siguiente</source>
+        <translation>Unir con el bloque siguiente</translation>
+    </message>
+    <message>
+        <source>Fusiona el bloque seleccionado con el siguiente: texto unido y caja envolvente.</source>
+        <translation>Fusiona el bloque seleccionado con el siguiente: texto unido y caja envolvente.</translation>
+    </message>
+    <message>
+        <source>&amp;Editar</source>
+        <translation>&amp;Editar</translation>
+    </message>
+    <message>
+        <source>Deshacer</source>
+        <translation>Deshacer</translation>
+    </message>
+    <message>
+        <source>Rehacer</source>
+        <translation>Rehacer</translation>
+    </message>
+    <message>
+        <source>Inclinación</source>
+        <translation>Inclinación</translation>
+    </message>
+    <message>
+        <source>Gira el bloque alrededor de su centro. El OCR y la comparación de tipografías leen la zona enderezada.</source>
+        <translation>Gira el bloque alrededor de su centro. El OCR y la comparación de tipografías leen la zona enderezada.</translation>
+    </message>
+    <message>
+        <source>Aplicar lectura alternativa</source>
+        <translation>Aplicar lectura alternativa</translation>
+    </message>
+    <message>
+        <source>Buscar equivalente en otro abecedario</source>
+        <translation>Buscar equivalente en otro abecedario</translation>
+    </message>
+    <message>
+        <source>Compara grosor, contraste y tipo de trazo del recorte con fuentes en español, inglés, francés… Solo se ejecuta si lo pides.</source>
+        <translation>Compara grosor, contraste y tipo de trazo del recorte con fuentes en español, inglés, francés… Solo se ejecuta si lo pides.</translation>
+    </message>
+    <message>
+        <source>Apoyar en Ko-fi</source>
+        <translation>Apoyar en Ko-fi</translation>
+    </message>
+    <message>
+        <source>Mover o cambiar bloque</source>
+        <translation>Mover o cambiar bloque</translation>
+    </message>
+    <message>
+        <source>%1  %2  %3  %4</source>
+        <translation>%1  %2  %3  %4</translation>
+    </message>
+    <message>
+        <source>Similitudes de estilo en alfabeto latino: parecido aproximado, no es la fuente original.</source>
+        <translation>Similitudes de estilo en alfabeto latino: parecido aproximado, no es la fuente original.</translation>
+    </message>
+    <message>
+        <source>Equivalente de estilo en alfabeto latino (parecido aproximado, no es la fuente original)</source>
+        <translation>Equivalente de estilo en alfabeto latino (parecido aproximado, no es la fuente original)</translation>
+    </message>
+    <message>
+        <source>%1 · estilo %2 %</source>
+        <translation>%1 · estilo %2 %</translation>
+    </message>
+    <message>
+        <source> · parecido bajo</source>
+        <translation> · parecido bajo</translation>
+    </message>
+    <message>
+        <source>Equivalente %1. %2</source>
+        <translation>Equivalente %1. %2</translation>
+    </message>
+    <message>
+        <source>Instalar</source>
+        <translation>Instalar</translation>
+    </message>
+    <message>
+        <source>Instalar fuente</source>
+        <translation>Instalar fuente</translation>
+    </message>
+    <message>
+        <source>No se encontró el archivo de la fuente %1.</source>
+        <translation>No se encontró el archivo de la fuente %1.</translation>
+    </message>
+    <message>
+        <source>Fuente %1 instalada.</source>
+        <translation>Fuente %1 instalada.</translation>
+    </message>
+    <message>
+        <source>No se pudo instalar %1.</source>
+        <translation>No se pudo instalar %1.</translation>
+    </message>
+    <message>
+        <source>Desinstalar</source>
+        <translation>Desinstalar</translation>
+    </message>
+    <message>
+        <source>Desinstalar fuente</source>
+        <translation>Desinstalar fuente</translation>
+    </message>
+    <message>
+        <source>%1 está instalada en el sistema y Koma no puede quitarla desde aquí.</source>
+        <translation>%1 está instalada en el sistema y Koma no puede quitarla desde aquí.</translation>
+    </message>
+    <message>
+        <source>%1 no está instalada en este equipo.</source>
+        <translation>%1 no está instalada en este equipo.</translation>
+    </message>
+    <message>
+        <source>Fuente %1 desinstalada.</source>
+        <translation>Fuente %1 desinstalada.</translation>
+    </message>
+    <message>
+        <source>No se pudo desinstalar %1.</source>
+        <translation>No se pudo desinstalar %1.</translation>
+    </message>
+    <message>
+        <source>Cambios</source>
+        <translation>Cambios</translation>
+    </message>
+    <message>
+        <source>Bloque %1: X %2 · Y %3 · %4 × %5 px · %6° · Leer (Ctrl+Shift+R) lo vuelve a leer</source>
+        <translation>Bloque %1: X %2 · Y %3 · %4 × %5 px · %6° · Leer (Ctrl+Shift+R) lo vuelve a leer</translation>
+    </message>
+    <message>
+        <source>Bloque %1 girado a %2°. El OCR leerá la zona enderezada.</source>
+        <translation>Bloque %1 girado a %2°. El OCR leerá la zona enderezada.</translation>
+    </message>
+    <message>
+        <source>Girar bloque</source>
+        <translation>Girar bloque</translation>
+    </message>
+    <message>
+        <source>Dibuja el contorno del bloque sobre la imagen.</source>
+        <translation>Dibuja el contorno del bloque sobre la imagen.</translation>
+    </message>
+    <message>
+        <source>Separar bloque</source>
+        <translation>Separar bloque</translation>
+    </message>
+    <message>
+        <source>Selecciona un bloque con otro debajo para unirlos.</source>
+        <translation>Selecciona un bloque con otro debajo para unirlos.</translation>
+    </message>
+    <message>
+        <source>Bloques unidos.</source>
+        <translation>Bloques unidos.</translation>
+    </message>
+    <message>
+        <source>Unir bloques</source>
+        <translation>Unir bloques</translation>
+    </message>
+    <message>
+        <source>Mover bloque</source>
+        <translation>Mover bloque</translation>
+    </message>
+    <message>
+        <source>Cambiar estado</source>
+        <translation>Cambiar estado</translation>
+    </message>
+    <message>
+        <source>Nueva escena</source>
+        <translation>Nueva escena</translation>
+    </message>
+    <message>
+        <source>Cambiar escena</source>
+        <translation>Cambiar escena</translation>
+    </message>
+    <message>
+        <source>Traducir</source>
+        <translation>Traducir</translation>
+    </message>
+    <message>
+        <source>Selecciona un bloque para buscar un equivalente de estilo.</source>
+        <translation>Selecciona un bloque para buscar un equivalente de estilo.</translation>
+    </message>
+    <message>
+        <source>Elige un idioma de destino con alfabeto latino (español, inglés, francés…) para buscar un equivalente de estilo.</source>
+        <translation>Elige un idioma de destino con alfabeto latino (español, inglés, francés…) para buscar un equivalente de estilo.</translation>
+    </message>
+    <message>
+        <source>Comparando estilo con fuentes en alfabeto latino…</source>
+        <translation>Comparando estilo con fuentes en alfabeto latino…</translation>
+    </message>
+    <message>
+        <source>Búsqueda de estilo cancelada.</source>
+        <translation>Búsqueda de estilo cancelada.</translation>
+    </message>
+    <message>
+        <source>No se pudo comparar el estilo</source>
+        <translation>No se pudo comparar el estilo</translation>
+    </message>
+    <message>
+        <source>No hay fuentes latinas con esos glifos y un estilo parecido.</source>
+        <translation>No hay fuentes latinas con esos glifos y un estilo parecido.</translation>
+    </message>
+    <message>
+        <source>Sin equivalentes de estilo para este recorte.</source>
+        <translation>Sin equivalentes de estilo para este recorte.</translation>
+    </message>
+    <message>
+        <source>%1 equivalentes de estilo. El más cercano es %2 (%3 % de parecido); no es la fuente original.</source>
+        <translation>%1 equivalentes de estilo. El más cercano es %2 (%3 % de parecido); no es la fuente original.</translation>
+    </message>
+    <message>
+        <source>Edición de texto</source>
+        <translation>Edición de texto</translation>
+    </message>
+    <message>
+        <source>Leer región</source>
+        <translation>Leer región</translation>
+    </message>
+    <message>
+        <source>Opciones de herramienta</source>
+        <translation>Opciones de herramienta</translation>
+    </message>
+    <message>
+        <source>Forzar cuadrado</source>
+        <translation>Forzar cuadrado</translation>
+    </message>
+    <message>
+        <source>Colapsar/expandir panel</source>
+        <translation>Colapsar/expandir panel</translation>
+    </message>
+    <message>
+        <source>Bloques</source>
+        <translation>Bloques</translation>
+    </message>
+    <message>
+        <source>Detalle</source>
+        <translation>Detalle</translation>
+    </message>
+    <message>
+        <source>Tipografias</source>
+        <translation>Tipografias</translation>
+    </message>
+    <message>
+        <source>Seleccionar y mover bloques</source>
+        <translation>Seleccionar y mover bloques</translation>
+    </message>
+    <message>
+        <source>Crear bloque rectangular</source>
+        <translation>Crear bloque rectangular</translation>
+    </message>
+    <message>
+        <source>Crear bloque con lazo</source>
+        <translation>Crear bloque con lazo</translation>
+    </message>
+    <message>
+        <source>Opciones de seleccion</source>
+        <translation>Opciones de seleccion</translation>
+    </message>
+    <message>
+        <source>Restablecer diseno</source>
+        <translation>Restablecer diseno</translation>
+    </message>
+    <message>
+        <source>Vuelve a colocar los paneles en su posicion inicial.</source>
+        <translation>Vuelve a colocar los paneles en su posicion inicial.</translation>
+    </message>
+    <message>
+        <source>&amp;Ver</source>
+        <translation>&amp;Ver</translation>
+    </message>
 </context>
 <context>
     <name>OnlineFonts</name>
@@ -735,18 +991,6 @@
     <message>
         <source>No se pudo extraer %1: %2</source>
         <translation>No se pudo extraer %1: %2</translation>
-    </message>
-    <message>
-        <source>Licencia por fuente. Revisa la ficha antes de usarla.</source>
-        <translation>Licencia por fuente. Revisa la ficha antes de usarla.</translation>
-    </message>
-    <message>
-        <source>Licencias abiertas (OFL u otras). Revisa el archivo de licencia.</source>
-        <translation>Licencias abiertas (OFL u otras). Revisa el archivo de licencia.</translation>
-    </message>
-    <message>
-        <source>GitHub (fuentes abiertas)</source>
-        <translation>GitHub (fuentes abiertas)</translation>
     </message>
 </context>
 <context>
@@ -995,10 +1239,6 @@ Ejecuta: py -3 tools/fetch_ocr_deps.py</translation>
         <translation>Traducción</translation>
     </message>
     <message>
-        <source>El texto reconocido se envía al servidor de traducción; la imagen nunca se envía.</source>
-        <translation>El texto reconocido se envía al servidor de traducción; la imagen nunca se envía.</translation>
-    </message>
-    <message>
         <source>Sin carpeta: solo catálogo y fuentes instaladas</source>
         <translation>Sin carpeta: solo catálogo y fuentes instaladas</translation>
     </message>
@@ -1118,6 +1358,74 @@ Ejecuta: py -3 tools/fetch_ocr_deps.py</translation>
         <source>Se muestran solo los mejores resultados del comparador. De fábrica son 5; súbelo hasta 20 si quieres ver más alternativas.</source>
         <translation>Se muestran solo los mejores resultados del comparador. De fábrica son 5; súbelo hasta 20 si quieres ver más alternativas.</translation>
     </message>
+    <message>
+        <source>Mejorar imagen antes del OCR</source>
+        <translation>Mejorar imagen antes del OCR</translation>
+    </message>
+    <message>
+        <source>Aplica auto-contraste, nitidez, corrección de gamma y ampliación en regiones pequeñas antes de enviar la imagen al motor OCR.</source>
+        <translation>Aplica auto-contraste, nitidez, corrección de gamma y ampliación en regiones pequeñas antes de enviar la imagen al motor OCR.</translation>
+    </message>
+    <message>
+        <source>Mejora de imagen:</source>
+        <translation>Mejora de imagen:</translation>
+    </message>
+    <message>
+        <source>El texto reconocido se envía al servidor configurado; la imagen nunca se envía.</source>
+        <translation>El texto reconocido se envía al servidor configurado; la imagen nunca se envía.</translation>
+    </message>
+    <message>
+        <source>Umbral de confianza</source>
+        <translation>Umbral de confianza</translation>
+    </message>
+    <message>
+        <source>Ocultar bloques por debajo de:</source>
+        <translation>Ocultar bloques por debajo de:</translation>
+    </message>
+    <message>
+        <source>Los bloques con confianza menor se ocultan de la lista pero no se borran. 0 = mostrar todos.</source>
+        <translation>Los bloques con confianza menor se ocultan de la lista pero no se borran. 0 = mostrar todos.</translation>
+    </message>
+    <message>
+        <source>Idiomas</source>
+        <translation>Idiomas</translation>
+    </message>
+    <message>
+        <source>Opciones avanzadas (depuración, rendimiento, exportación) se añadirán aquí.</source>
+        <translation>Opciones avanzadas (depuración, rendimiento, exportación) se añadirán aquí.</translation>
+    </message>
+    <message>
+        <source>Marcar todos</source>
+        <translation>Marcar todos</translation>
+    </message>
+    <message>
+        <source>Desmarcar todos</source>
+        <translation>Desmarcar todos</translation>
+    </message>
+    <message>
+        <source>%1 de %2 activos</source>
+        <translation>%1 de %2 activos</translation>
+    </message>
+    <message>
+        <source>Mostrar fuentes del dispositivo (instaladas en el sistema)</source>
+        <translation>Mostrar fuentes del dispositivo (instaladas en el sistema)</translation>
+    </message>
+    <message>
+        <source>Cuando está activo, el comparador usa también las fuentes instaladas en el sistema. Si se desactiva, solo se usan las fuentes en línea.</source>
+        <translation>Cuando está activo, el comparador usa también las fuentes instaladas en el sistema. Si se desactiva, solo se usan las fuentes en línea.</translation>
+    </message>
+    <message>
+        <source> resultados</source>
+        <translation> resultados</translation>
+    </message>
+    <message>
+        <source>OCR</source>
+        <translation>OCR</translation>
+    </message>
+    <message>
+        <source>Avanzado</source>
+        <translation>Avanzado</translation>
+    </message>
 </context>
 <context>
     <name>et</name>
@@ -1154,8 +1462,16 @@ Ejecuta: py -3 tools/fetch_ocr_deps.py</translation>
         <translation>Licencia por fuente. Muchas solo para uso personal.</translation>
     </message>
     <message>
-        <source>Solo manual: el ZIP pide una comprobación de Cloudflare en el navegador. La app no lo descarga.</source>
-        <translation>Solo manual: el ZIP pide una comprobación de Cloudflare en el navegador. La app no lo descarga.</translation>
+        <source>Licencia por fuente. Revisa la ficha antes de usarla.</source>
+        <translation>Licencia por fuente. Revisa la ficha antes de usarla.</translation>
+    </message>
+    <message>
+        <source>GitHub (fuentes abiertas)</source>
+        <translation>GitHub (fuentes abiertas)</translation>
+    </message>
+    <message>
+        <source>Licencias abiertas (OFL u otras). Revisa el archivo de licencia.</source>
+        <translation>Licencias abiertas (OFL u otras). Revisa el archivo de licencia.</translation>
     </message>
 </context>
 <context>
@@ -1184,6 +1500,10 @@ Ejecuta: py -3 tools/fetch_ocr_deps.py</translation>
         <source>DeepL no devolvió ninguna traducción.</source>
         <translation>DeepL no devolvió ninguna traducción.</translation>
     </message>
+    <message>
+        <source>DeepL no devolvió una línea por frase.</source>
+        <translation>DeepL no devolvió una línea por frase.</translation>
+    </message>
 </context>
 <context>
     <name>et::EdgeTranslatePlugin</name>
@@ -1200,10 +1520,6 @@ Ejecuta: py -3 tools/fetch_ocr_deps.py</translation>
         <translation>Traduciendo</translation>
     </message>
     <message>
-        <source>Microsoft no respondió o devolvió %1 bloques para %2 frases.</source>
-        <translation>Microsoft no respondió o devolvió %1 bloques para %2 frases.</translation>
-    </message>
-    <message>
         <source>Microsoft no respondió (HTTP %1).</source>
         <translation>Microsoft no respondió (HTTP %1).</translation>
     </message>
@@ -1214,6 +1530,14 @@ Ejecuta: py -3 tools/fetch_ocr_deps.py</translation>
     <message>
         <source>Microsoft no devolvió ninguna traducción.</source>
         <translation>Microsoft no devolvió ninguna traducción.</translation>
+    </message>
+    <message>
+        <source>Microsoft no respondió o devolvió %1 bloques para 1 texto.</source>
+        <translation>Microsoft no respondió o devolvió %1 bloques para 1 texto.</translation>
+    </message>
+    <message>
+        <source>Microsoft no devolvió una línea por frase.</source>
+        <translation>Microsoft no devolvió una línea por frase.</translation>
     </message>
 </context>
 <context>
@@ -1291,16 +1615,40 @@ Ejecuta: py -3 tools/fetch_ocr_deps.py</translation>
         <translation>Collletttivo: SIL Open Font License 1.1. Uso comercial permitido.</translation>
     </message>
     <message>
-        <source>Descarga en línea (Google/Fontsource/Fontshare/Open Font Library/FontPicnic/Velvetyne/Collletttivo/DaFont/Font Squirrel): revisa la licencia de la ficha antes de uso comercial.</source>
-        <translation>Descarga en línea (Google/Fontsource/Fontshare/Open Font Library/FontPicnic/Velvetyne/Collletttivo/DaFont/Font Squirrel): revisa la licencia de la ficha antes de uso comercial.</translation>
-    </message>
-    <message>
         <source>Fuente del sistema: comprueba su licencia antes de usarla.</source>
         <translation>Fuente del sistema: comprueba su licencia antes de usarla.</translation>
     </message>
     <message>
         <source>Catálogo de cómic + fuentes instaladas</source>
         <translation>Catálogo de cómic + fuentes instaladas</translation>
+    </message>
+    <message>
+        <source>FontMeme: licencia por fuente. Revisa la ficha antes de uso comercial.</source>
+        <translation>FontMeme: licencia por fuente. Revisa la ficha antes de uso comercial.</translation>
+    </message>
+    <message>
+        <source>Font.Download: licencia por fuente. Revisa la ficha antes de uso comercial.</source>
+        <translation>Font.Download: licencia por fuente. Revisa la ficha antes de uso comercial.</translation>
+    </message>
+    <message>
+        <source>FontGet: licencia por fuente. Revisa la ficha antes de uso comercial.</source>
+        <translation>FontGet: licencia por fuente. Revisa la ficha antes de uso comercial.</translation>
+    </message>
+    <message>
+        <source>Fuente en línea: revisa la licencia de la ficha antes de uso comercial.</source>
+        <translation>Fuente en línea: revisa la licencia de la ficha antes de uso comercial.</translation>
+    </message>
+    <message>
+        <source>Elige un idioma de destino en alfabeto latino (español, inglés, francés…) para buscar un equivalente de estilo.</source>
+        <translation>Elige un idioma de destino en alfabeto latino (español, inglés, francés…) para buscar un equivalente de estilo.</translation>
+    </message>
+    <message>
+        <source>El recorte no tiene trazos suficientes para comparar estilo.</source>
+        <translation>El recorte no tiene trazos suficientes para comparar estilo.</translation>
+    </message>
+    <message>
+        <source>Comparando estilo entre alfabetos</source>
+        <translation>Comparando estilo entre alfabetos</translation>
     </message>
 </context>
 <context>
@@ -1332,6 +1680,10 @@ Ejecuta: py -3 tools/fetch_ocr_deps.py</translation>
     <message>
         <source>Google no devolvió ninguna traducción.</source>
         <translation>Google no devolvió ninguna traducción.</translation>
+    </message>
+    <message>
+        <source>Google no devolvió una línea por frase.</source>
+        <translation>Google no devolvió una línea por frase.</translation>
     </message>
 </context>
 <context>
@@ -1365,10 +1717,6 @@ Ejecuta: py -3 tools/fetch_ocr_deps.py</translation>
         <translation>sin conexión</translation>
     </message>
     <message>
-        <source>El servidor devolvió %1 traducciones para %2 frases.</source>
-        <translation>El servidor devolvió %1 traducciones para %2 frases.</translation>
-    </message>
-    <message>
         <source>Respuesta inesperada del servidor de traducción: %1</source>
         <translation>Respuesta inesperada del servidor de traducción: %1</translation>
     </message>
@@ -1379,6 +1727,14 @@ Ejecuta: py -3 tools/fetch_ocr_deps.py</translation>
     <message>
         <source>LibreTranslate (HTTP)</source>
         <translation>LibreTranslate (HTTP)</translation>
+    </message>
+    <message>
+        <source>El servidor devolvió %1 traducciones para 1 texto.</source>
+        <translation>El servidor devolvió %1 traducciones para 1 texto.</translation>
+    </message>
+    <message>
+        <source>El servidor no devolvió una línea por frase.</source>
+        <translation>El servidor no devolvió una línea por frase.</translation>
     </message>
 </context>
 <context>
