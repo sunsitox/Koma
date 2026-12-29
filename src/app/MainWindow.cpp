@@ -7,13 +7,9 @@
 #include "core/SecureStore.h"
 
 #include <QAction>
-#include <QCheckBox>
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QDesktopServices>
-#include <QDockWidget>
-#include <QFrame>
-#include <QApplication>
 #include <QCoreApplication>
 #include <QDir>
 #include <QDragEnterEvent>
@@ -26,7 +22,6 @@
 #include <QFontDatabase>
 #include <QFontMetrics>
 #include <QPainter>
-#include <QPainterPath>
 #include <QGroupBox>
 #include <QHash>
 #include <QHBoxLayout>
@@ -44,150 +39,30 @@
 #include <QScrollArea>
 #include <QThread>
 #include <QSettings>
-#include <QStandardPaths>
 #include <QSpinBox>
-#include <QInputDialog>
-#include <functional>
-#include <QLineEdit>
-#include <QStyle>
 #include <QSplitter>
 #include <QStatusBar>
-#include <QTabWidget>
 #include <QTextEdit>
 #include <QToolBar>
-#include <QAbstractButton>
 #include <QToolButton>
-#include <QTimer>
 #include <QUrl>
-#include <QUndoCommand>
-#include <QUndoStack>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <thread>
 
-#ifdef Q_OS_WIN
-#  ifndef NOMINMAX
-#    define NOMINMAX
-#  endif
-#  include <windows.h>
-#endif
-
 #include "OnlineFonts.h"
-#include "FontInstallWin.h"
-
-
 
 namespace {
 
 /// Look de la ventana: tarjetas blancas sobre un fondo gris claro y un azul
 /// de acento para la acción principal.
-QString appStyleSheet(const QString &style = QStringLiteral("light"))
+QString appStyleSheet()
 {
-    if (style == QLatin1String("dark"))
-        return QStringLiteral(R"(
-QMainWindow, QDialog { background: #1e2128; color: #e6e8ee; }
-QMenuBar { background: #262a33; border-bottom: 1px solid #3a3f4b; padding: 2px 6px; color: #e6e8ee; }
-QMenu { background: #2a2e38; border: 1px solid #3a3f4b; color: #e6e8ee; }
-QMenu::item { padding: 6px 24px 6px 24px; }
-QMenu::item:selected { background: #33394a; }
-QMenu::separator { height: 1px; background: #3a3f4b; margin: 4px 8px; }
-QMenuBar::item { padding: 5px 10px; background: transparent; color: #e6e8ee; }
-QMenuBar::item:selected { background: #33394a; color: #ffffff; }
-QMenuBar::item:pressed { background: #3c4356; }
-QToolBar { background: #262a33; border: none; border-bottom: 1px solid #3a3f4b; padding: 4px 8px; spacing: 4px; }
-QToolBar QToolButton { padding: 6px 10px; border-radius: 7px; color: #e6e8ee; }
-QToolBar QToolButton:hover { background: #33394a; }
-QToolBar QToolButton:pressed { background: #3c4356; }
-QToolBar QToolButton#primaryButton { background: #4c7dff; color: #ffffff; font-weight: 600; padding: 7px 14px; }
-QToolBar QToolButton#primaryButton:hover { background: #3f6fe6; }
-QGroupBox { background: #2a2e38; border: 1px solid #3a3f4b; border-radius: 10px; margin-top: 12px; padding: 4px 10px 4px 10px; color: #e6e8ee; }
-QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top left; left: 10px; top: 2px; padding: 0 4px; background: #2a2e38; color: #aab0bd; font-weight: 600; }
-QComboBox, QLineEdit, QTextEdit, QPlainTextEdit, QSpinBox, QDoubleSpinBox { background: #2a2e38; border: 1px solid #3a3f4b; border-radius: 6px; padding: 3px 8px; color: #e6e8ee; selection-background-color: #4c7dff; selection-color: #ffffff; }
-QSpinBox::up-button, QDoubleSpinBox::up-button, QSpinBox::down-button, QDoubleSpinBox::down-button { background: #3a3f4b; border: none; width: 18px; margin: 1px; border-radius: 3px; }
-QSpinBox::up-button:hover, QDoubleSpinBox::up-button:hover, QSpinBox::down-button:hover, QDoubleSpinBox::down-button:hover { background: #4a5262; }
-QSpinBox::up-button:pressed, QDoubleSpinBox::up-button:pressed, QSpinBox::down-button:pressed, QDoubleSpinBox::down-button:pressed { background: #566076; }
-QSpinBox::up-arrow, QDoubleSpinBox::up-arrow { image: url(:/icons/spin-up-dark.png); width: 10px; height: 6px; }
-QSpinBox::down-arrow, QDoubleSpinBox::down-arrow { image: url(:/icons/spin-down-dark.png); width: 10px; height: 6px; }
-QComboBox:focus, QLineEdit:focus, QTextEdit:focus { border: 1px solid #4c7dff; }
-QComboBox { min-height: 22px; }
-QTextEdit { font-size: 10pt; }
-QComboBox::drop-down { border: none; width: 22px; }
-QComboBox QAbstractItemView { background: #ffffff; color: #1d2330; border: 1px solid #d7dce6; selection-background-color: #2f6fed; selection-color: #ffffff; outline: none; }
-QAbstractItemView { background: #ffffff; color: #1d2330; alternate-background-color: #f6f7fa; }
-QHeaderView::section { background: #f1f4f9; color: #1d2330; border: 1px solid #d7dce6; padding: 4px; }
-QTableView, QTreeView { background: #ffffff; color: #1d2330; gridline-color: #e2e6ee; selection-background-color: #e8f0ff; selection-color: #14387a; }
-QPushButton { background: #2a2e38; border: 1px solid #3a3f4b; border-radius: 6px; padding: 5px 10px; color: #e6e8ee; }
-QPushButton:hover { background: #33394a; }
-QPushButton:pressed { background: #3c4356; }
-QPushButton:disabled { color: #6b7280; background: #23262e; }
-QListWidget { background: #2a2e38; border: 1px solid #3a3f4b; border-radius: 8px; padding: 4px; color: #e6e8ee; }
-QListWidget::item { padding: 3px 8px; border-radius: 6px; }
-QListWidget::item:selected { background: #3a4a7a; color: #ffffff; }
-QListWidget::item:hover { background: #33394a; }
-QSplitter::handle { background: #3a3f4b; }
-QSplitter::handle:horizontal { width: 6px; }
-QSplitter::handle:vertical { height: 6px; }
-QStatusBar { background: #262a33; border-top: 1px solid #3a3f4b; color: #e6e8ee; }
-QProgressBar { border: 1px solid #3a3f4b; border-radius: 6px; background: #2a2e38; text-align: center; color: #e6e8ee; }
-QProgressBar::chunk { background: #4c7dff; border-radius: 5px; }
-QLabel#fieldLabel { color: #aab0bd; font-size: 9pt; font-weight: 600; }
-QLabel#hintLabel { color: #aab0bd; }
-QLabel#panelTitle { color: #e6e8ee; font-size: 10pt; font-weight: 600; }
-QWidget#fontsPanel { background: #2a2e38; border-top: 1px solid #3a3f4b; }
-QDockWidget::title { background: #262a33; padding: 8px 10px; color: #e6e8ee; font-size: 10pt; font-weight: 600; border: 1px solid #3a3f4b; border-bottom: none; border-top-left-radius: 10px; border-top-right-radius: 10px; }
-QScrollArea { border: none; background: transparent; }
-QAbstractScrollArea #qt_scrollarea_viewport { background: transparent; }
-QWidget#scrollPage { background: transparent; }
-QScrollBar:vertical { background: transparent; width: 10px; margin: 2px; }
-QScrollBar::handle:vertical { background: #555b68; border-radius: 4px; min-height: 24px; }
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
-QScrollBar:horizontal { background: transparent; height: 10px; margin: 2px; }
-QScrollBar::handle:horizontal { background: #555b68; border-radius: 4px; min-width: 24px; }
-QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; }
-QScrollBar::handle:hover { background: #6b7280; }
-QAbstractScrollArea::corner { background: transparent; }
-QTabWidget::pane { border: 1px solid #3a3f4b; border-radius: 8px; background: #2a2e38; top: -1px; }
-QTabBar::tab { background: transparent; color: #c5cad6; padding: 7px 16px; margin-right: 4px; border-radius: 6px; }
-QTabBar::tab:selected { background: #2a2e38; color: #ffffff; font-weight: 600; }
-QTabBar::tab:hover:!selected { background: #33394a; }
-QCheckBox { spacing: 8px; color: #e6e8ee; }
-QCheckBox::indicator { width: 14px; height: 14px; border: 1px solid #5a6070; border-radius: 3px; background: #2a2e38; }
-QCheckBox::indicator:checked { background: #4c7dff; border-color: #4c7dff; }
-QCheckBox::indicator:disabled { background: #23262e; border-color: #3a3f4b; }
-QRadioButton { color: #e6e8ee; spacing: 8px; }
-QComboBox QAbstractItemView { background: #2a2e38; color: #e6e8ee; border: 1px solid #3a3f4b; selection-background-color: #4c7dff; selection-color: #ffffff; outline: none; }
-QAbstractItemView { background: #2a2e38; color: #e6e8ee; alternate-background-color: #262a33; }
-QHeaderView::section { background: #262a33; color: #e6e8ee; border: 1px solid #3a3f4b; padding: 4px; }
-QTableView, QTreeView { background: #2a2e38; color: #e6e8ee; gridline-color: #3a3f4b; selection-background-color: #3a4a7a; selection-color: #ffffff; }
-QFrame#detailsCard, QFrame#blocksCard { background: #2a2e38; border: 1px solid #3a3f4b; border-radius: 10px; }
-QFrame#detailsCard QLabel, QFrame#blocksCard QLabel { background: transparent; }
-QWidget#dockTitleBar { background: #262a33; }
-QWidget#dockTitleBar QToolButton { color: #e6e8ee; padding: 2px; border: none; background: transparent; }
-QWidget#dockTitleBar QToolButton:hover { background: #33394a; border-radius: 4px; }
-QWidget#dockTitleBar QToolButton:pressed { background: #3c4356; border-radius: 4px; }
-QToolButton { background: transparent; border: none; border-radius: 6px; padding: 4px; color: #e6e8ee; }
-QToolButton:hover { background: #33394a; }
-QToolButton:checked { background: #3a4a7a; color: #ffffff; }
-QToolButton:pressed { background: #3c4356; }
-QToolButton:disabled { color: #6b7280; }
-QLabel#dockTitleLabel { color: #e6e8ee; font-size: 11px; font-weight: 600; }
-QLabel#fontsLabel { color: #e6e8ee; font-weight: 600; }
-QLabel#fontSectionLabel { color: #e6e8ee; font-weight: 600; padding: 4px 2px 0px 2px; }
-QLabel#fontSampleLabel { background: #2a2e38; border: 1px solid #3a3f4b; border-radius: 6px; padding: 2px; }
-QWidget#fontPreviewRow { background: #2a2e38; border: 1px solid #3a3f4b; border-radius: 10px; }
-QWidget#fontPreviewRow QLabel { background: transparent; border: none; }
-QToolTip { background: #111318; color: #ffffff; border: none; padding: 5px 7px; border-radius: 4px; }
-)");
     return QStringLiteral(R"(
-QMainWindow, QDialog { background: #f3f5f9; color: #1d2330; }
-QMenuBar { background: #ffffff; border-bottom: 1px solid #e2e6ee; padding: 2px 6px; color: #1d2330; }
-QMenu { background: #ffffff; border: 1px solid #e2e6ee; color: #1d2330; }
-QMenuBar::item { padding: 5px 10px; background: transparent; color: #1d2330; }
-QMenu::item { padding: 6px 24px 6px 24px; color: #1d2330; }
-QMenu::item:selected { background: #eef2f9; color: #14387a; }
-QMenu::separator { height: 1px; background: #e2e6ee; margin: 4px 8px; }
-QMenuBar::item { padding: 5px 10px; background: transparent; }
-QMenuBar::item:selected { background: #eef2f9; color: #14387a; }
+QMainWindow, QDialog { background: #f3f5f9; }
+QMenuBar { background: #ffffff; border-bottom: 1px solid #e2e6ee; padding: 2px 6px; }
+QMenuBar::item { padding: 5px 10px; border-radius: 5px; background: transparent; }
+QMenuBar::item:selected { background: #eef2f9; }
 QMenuBar::item:pressed { background: #e3e9f4; }
 QToolBar { background: #ffffff; border: none; border-bottom: 1px solid #e2e6ee;
            padding: 4px 8px; spacing: 4px; }
@@ -197,48 +72,34 @@ QToolBar QToolButton:pressed { background: #e3e9f4; }
 QToolBar QToolButton#primaryButton { background: #2f6fed; color: #ffffff;
                                     font-weight: 600; padding: 7px 14px; }
 QToolBar QToolButton#primaryButton:hover { background: #275fd6; }
-QToolButton { background: transparent; border: none; border-radius: 6px; padding: 4px; color: #3a4353; }
-QToolButton:hover { background: #eef2f9; }
-QToolButton:checked { background: #dde6f7; color: #14387a; }
-QToolButton:pressed { background: #d7dce6; }
-QToolButton:disabled { color: #9aa3b2; }
 QGroupBox { background: #ffffff; border: 1px solid #e2e6ee; border-radius: 10px;
             margin-top: 12px; padding: 4px 10px 4px 10px; }
 QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top left;
                    left: 10px; top: 2px; padding: 0 4px; background: #ffffff;
                    color: #5b6475; font-weight: 600; }
-QComboBox, QLineEdit, QTextEdit, QPlainTextEdit, QSpinBox, QDoubleSpinBox { background: #ffffff;
-    border: 1px solid #d7dce6; border-radius: 6px; padding: 3px 8px; color: #1d2330;
+QComboBox, QLineEdit, QTextEdit, QPlainTextEdit { background: #ffffff;
+    border: 1px solid #d7dce6; border-radius: 6px; padding: 3px 8px;
     selection-background-color: #2f6fed; selection-color: #ffffff; }
-QSpinBox::up-button, QDoubleSpinBox::up-button, QSpinBox::down-button, QDoubleSpinBox::down-button { background: #e8ecf3; border: none; width: 18px; margin: 1px; border-radius: 3px; }
-QSpinBox::up-button:hover, QDoubleSpinBox::up-button:hover, QSpinBox::down-button:hover, QDoubleSpinBox::down-button:hover { background: #d7dce6; }
-QSpinBox::up-button:pressed, QDoubleSpinBox::up-button:pressed, QSpinBox::down-button:pressed, QDoubleSpinBox::down-button:pressed { background: #c9d1df; }
-QSpinBox::up-arrow, QDoubleSpinBox::up-arrow { image: url(:/icons/spin-up-light.png); width: 10px; height: 6px; }
-QSpinBox::down-arrow, QDoubleSpinBox::down-arrow { image: url(:/icons/spin-down-light.png); width: 10px; height: 6px; }
 QComboBox:focus, QLineEdit:focus, QTextEdit:focus { border: 1px solid #2f6fed; }
 QComboBox { min-height: 22px; }
 QTextEdit { font-size: 10pt; }
 QComboBox::drop-down { border: none; width: 22px; }
-QComboBox QAbstractItemView { background: #ffffff; color: #1d2330; border: 1px solid #d7dce6; selection-background-color: #2f6fed; selection-color: #ffffff; outline: none; }
-QAbstractItemView { background: #ffffff; color: #1d2330; alternate-background-color: #f6f7fa; }
-QHeaderView::section { background: #f1f4f9; color: #1d2330; border: 1px solid #d7dce6; padding: 4px; }
-QTableView, QTreeView { background: #ffffff; color: #1d2330; gridline-color: #e2e6ee; selection-background-color: #e8f0ff; selection-color: #14387a; }
 QPushButton { background: #ffffff; border: 1px solid #d7dce6; border-radius: 6px;
-              padding: 5px 10px; color: #1d2330; }
+              padding: 5px 10px; }
 QPushButton:hover { background: #f1f4f9; }
 QPushButton:pressed { background: #e5eaf3; }
 QPushButton:disabled { color: #9aa3b2; background: #f6f7fa; }
 QListWidget { background: #ffffff; border: 1px solid #e2e6ee; border-radius: 8px;
-              padding: 4px; color: #1d2330; }
+              padding: 4px; }
 QListWidget::item { padding: 3px 8px; border-radius: 6px; }
 QListWidget::item:selected { background: #e8f0ff; color: #14387a; }
 QListWidget::item:hover { background: #f2f6fd; }
 QSplitter::handle { background: #e7ebf2; }
 QSplitter::handle:horizontal { width: 6px; }
 QSplitter::handle:vertical { height: 6px; }
-QStatusBar { background: #ffffff; border-top: 1px solid #e2e6ee; color: #1d2330; }
+QStatusBar { background: #ffffff; border-top: 1px solid #e2e6ee; }
 QProgressBar { border: 1px solid #d7dce6; border-radius: 6px; background: #ffffff;
-               text-align: center; color: #1d2330; }
+               text-align: center; }
 QProgressBar::chunk { background: #2f6fed; border-radius: 5px; }
 QLabel#fieldLabel { color: #5b6475; font-size: 9pt; font-weight: 600; }
 QLabel#hintLabel { color: #5b6475; }
@@ -249,9 +110,6 @@ QDockWidget::title { background: #ffffff; padding: 8px 10px; color: #3a4353;
                      border-bottom: none; border-top-left-radius: 10px;
                      border-top-right-radius: 10px; }
 QScrollArea { border: none; background: transparent; }
-QAbstractScrollArea #qt_scrollarea_viewport { background: transparent; }
-QWidget#scrollPage { background: transparent; }
-QAbstractScrollArea::corner { background: transparent; }
 QScrollBar:vertical { background: transparent; width: 10px; margin: 2px; }
 QScrollBar::handle:vertical { background: #cdd4e0; border-radius: 4px; min-height: 24px; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
@@ -261,27 +119,11 @@ QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; }
 QScrollBar::handle:hover { background: #aeb8c8; }
 QTabWidget::pane { border: 1px solid #e2e6ee; border-radius: 8px; background: #ffffff;
                    top: -1px; }
-QTabBar::tab { background: transparent; color: #3a4353; padding: 7px 16px;
+QTabBar::tab { background: transparent; color: #5b6475; padding: 7px 16px;
                margin-right: 4px; border-radius: 6px; }
-QTabBar::tab:selected { background: #ffffff; color: #1d2330; font-weight: 600; }
+QTabBar::tab:selected { background: #ffffff; color: #14387a; font-weight: 600; }
 QTabBar::tab:hover:!selected { background: #eef2f9; }
-QCheckBox { spacing: 8px; color: #1d2330; }
-QCheckBox::indicator { width: 14px; height: 14px; border: 1px solid #aeb8c8; border-radius: 3px; background: #ffffff; }
-QCheckBox::indicator:checked { background: #2f6fed; border-color: #2f6fed; }
-QCheckBox::indicator:disabled { background: #f6f7fa; border-color: #d7dce6; }
-QRadioButton { color: #1d2330; spacing: 8px; }
-QFrame#detailsCard, QFrame#blocksCard { background: #ffffff; border: 1px solid #e2e6ee; border-radius: 10px; }
-QFrame#detailsCard QLabel, QFrame#blocksCard QLabel { background: transparent; }
-QWidget#dockTitleBar { background: #eef1f6; }
-QWidget#dockTitleBar QToolButton { color: #2d3442; padding: 2px; border: none; background: transparent; }
-QWidget#dockTitleBar QToolButton:hover { background: #dfe6f2; border-radius: 4px; }
-QWidget#dockTitleBar QToolButton:pressed { background: #d3dbe8; border-radius: 4px; }
-QLabel#dockTitleLabel { color: #3a4353; font-size: 11px; font-weight: 600; }
-QLabel#fontsLabel { color: #3a4353; font-weight: 600; }
-QLabel#fontSectionLabel { color: #3a4353; font-weight: 600; padding: 4px 2px 0px 2px; }
-QLabel#fontSampleLabel { background: #ffffff; border: 1px solid #d7dce6; border-radius: 6px; padding: 2px; }
-QWidget#fontPreviewRow { background: #ffffff; border: 1px solid #e2e6ee; border-radius: 10px; }
-QWidget#fontPreviewRow QLabel { background: transparent; border: none; }
+QCheckBox { spacing: 8px; }
 QToolTip { background: #1d2330; color: #ffffff; border: none; padding: 5px 7px;
            border-radius: 4px; }
 )");
@@ -311,49 +153,22 @@ QString droppedLocalFile(const QMimeData *data)
 
 /// Dibuja el texto con una fuente instalada para poder comparar la forma.
 QImage renderFontSample(const QString &family, const QString &style, const QString &text,
-                        int maxWidth = 280)
+                        int maxWidth = 200)
 {
-    QString sample = text.simplified();
-    if (sample.isEmpty())
-        sample = QStringLiteral("Aa Bb Cc 123");
-
-    // El tamaño se adapta a la cantidad de texto: poco texto = letras grandes,
-    // mucho texto = letras más pequeñas para que quepa sin volverse una raya.
-    const int length = sample.size();
-    int pixelSize = 28;
-    if (length > 80)
-        pixelSize = 12;
-    else if (length > 48)
-        pixelSize = 14;
-    else if (length > 28)
-        pixelSize = 17;
-    else if (length > 16)
-        pixelSize = 20;
-    else if (length > 8)
-        pixelSize = 24;
-
-    if (sample.size() > 120)
-        sample = sample.left(119) + QStringLiteral("…");
-
+    // Una muestra corta y en dos líneas se lee; el texto entero en una línea
+    // se quedaba en una raya de un píxel al escalarlo al ancho del panel.
     QFont font = QFontDatabase::font(family, style, 12);
-    font.setPixelSize(pixelSize);
-    const int width = qMax(160, maxWidth);
-    const int paddingX = 10;
-    const int paddingY = 8;
-    const QRect textRect = QFontMetrics(font).boundingRect(
-        QRect(0, 0, width - paddingX * 2, 400),
-        Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, sample);
-    const int height = qBound(44, textRect.height() + paddingY * 2, 120);
-
-    const bool dark = QSettings().value(QStringLiteral("ui/style"), QStringLiteral("light")).toString()
-                      == QStringLiteral("dark");
-    QImage canvas(width, height, QImage::Format_ARGB32_Premultiplied);
-    canvas.fill(dark ? QColor(42, 46, 56) : Qt::white);
+    font.setPixelSize(17);
+    QImage canvas(qMax(120, maxWidth), 56, QImage::Format_ARGB32_Premultiplied);
+    canvas.fill(Qt::white);
+    QString sample = text.simplified();
+    if (sample.size() > 26)
+        sample = sample.left(25) + QStringLiteral("…");
     QPainter painter(&canvas);
     painter.setRenderHint(QPainter::TextAntialiasing);
     painter.setFont(font);
-    painter.setPen(dark ? QColor(230, 232, 238) : QColor(29, 35, 48));
-    painter.drawText(QRect(paddingX, paddingY, width - paddingX * 2, height - paddingY * 2),
+    painter.setPen(Qt::black);
+    painter.drawText(QRect(6, 3, canvas.width() - 12, canvas.height() - 6),
                      Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, sample);
     painter.end();
     return canvas;
@@ -401,162 +216,22 @@ QString languageDisplayName(const QString &code)
     return it != names.constEnd() ? it.value() : code.toUpper();
 }
 
-/// Código base de un idioma: «es-ES» y «es_MX» cuentan como «es».
-QString baseLanguageCode(QString language)
-{
-    language = language.trimmed().toLower();
-    const int dash = language.indexOf(QLatin1Char('-'));
-    if (dash >= 0)
-        language = language.left(dash);
-    const int underscore = language.indexOf(QLatin1Char('_'));
-    if (underscore >= 0)
-        language = language.left(underscore);
-    return language;
-}
-
-/// Idiomas de destino con alfabeto latino para la búsqueda entre abecedarios.
-bool isLatinLanguage(const QString &language)
-{
-    static const QStringList codes = {
-        QStringLiteral("es"), QStringLiteral("en"), QStringLiteral("fr"),
-        QStringLiteral("de"), QStringLiteral("it"), QStringLiteral("pt"),
-        QStringLiteral("nl"), QStringLiteral("ca"), QStringLiteral("gl"),
-        QStringLiteral("eu"), QStringLiteral("tr"), QStringLiteral("pl"),
-        QStringLiteral("cs"), QStringLiteral("sk"), QStringLiteral("ro"),
-        QStringLiteral("hu"), QStringLiteral("sv"), QStringLiteral("da"),
-        QStringLiteral("no"), QStringLiteral("nb"), QStringLiteral("nn"),
-        QStringLiteral("fi"), QStringLiteral("vi"), QStringLiteral("id"),
-        QStringLiteral("ms"), QStringLiteral("hr"), QStringLiteral("sl"),
-        QStringLiteral("lt"), QStringLiteral("lv"), QStringLiteral("et"),
-        QStringLiteral("is"), QStringLiteral("ga"), QStringLiteral("cy"),
-        QStringLiteral("sq"), QStringLiteral("af"), QStringLiteral("sw"),
-        QStringLiteral("tl"), QStringLiteral("fil"), QStringLiteral("mt"),
-        QStringLiteral("lb"), QStringLiteral("eo"), QStringLiteral("co"),
-        QStringLiteral("fy"), QStringLiteral("gd"), QStringLiteral("br"),
-        QStringLiteral("oc"), QStringLiteral("ha"), QStringLiteral("yo"),
-        QStringLiteral("ig"), QStringLiteral("zu"), QStringLiteral("xh"),
-    };
-    return codes.contains(baseLanguageCode(language));
-}
-
-/// Muestra corta en el idioma de destino cuando el bloque aún no tiene
-/// traducción. Debe coincidir con la del comparador para que la vista previa
-/// enseñe el mismo texto con el que se comprueban los glifos.
-QString latinSampleForLanguage(const QString &language)
-{
-    const QString code = baseLanguageCode(language);
-    if (code == QLatin1String("es"))
-        return QStringLiteral("¡Hola! ¿Qué tal? Mañana te veo.");
-    if (code == QLatin1String("en"))
-        return QStringLiteral("Hello, how are you today?");
-    if (code == QLatin1String("fr"))
-        return QStringLiteral("Bonjour, comment ça va ? Très bien, merci.");
-    if (code == QLatin1String("de"))
-        return QStringLiteral("Hallo, wie geht es dir? Schöne Grüße.");
-    if (code == QLatin1String("it"))
-        return QStringLiteral("Ciao, come stai? Perché no?");
-    if (code == QLatin1String("pt"))
-        return QStringLiteral("Olá, tudo bem? Não se preocupe, coração.");
-    if (code == QLatin1String("nl"))
-        return QStringLiteral("Hallo, hoe gaat het met je?");
-    if (code == QLatin1String("ca"))
-        return QStringLiteral("Hola, com estàs? Demà passat.");
-    if (code == QLatin1String("gl"))
-        return QStringLiteral("Ola, que tal? Mañá imos alá.");
-    if (code == QLatin1String("eu"))
-        return QStringLiteral("Kaixo, zer moduz? Bihar ikusiko gara.");
-    if (code == QLatin1String("tr"))
-        return QStringLiteral("Merhaba, nasılsın? Şöyle güzel.");
-    if (code == QLatin1String("pl"))
-        return QStringLiteral("Cześć, jak się masz? Dziękuję.");
-    if (code == QLatin1String("cs") || code == QLatin1String("sk"))
-        return QStringLiteral("Ahoj, jak se máš? Děkuji.");
-    if (code == QLatin1String("ro"))
-        return QStringLiteral("Bună, ce faci? Mulțumesc.");
-    if (code == QLatin1String("hu"))
-        return QStringLiteral("Szia, hogy vagy? Köszönöm.");
-    if (code == QLatin1String("sv"))
-        return QStringLiteral("Hej, hur mår du? Tack så mycket.");
-    if (code == QLatin1String("da") || code == QLatin1String("no")
-        || code == QLatin1String("nb") || code == QLatin1String("nn"))
-        return QStringLiteral("Hej, hvordan går det? Tak.");
-    if (code == QLatin1String("fi"))
-        return QStringLiteral("Hei, mitä kuuluu? Kiitos.");
-    if (code == QLatin1String("vi"))
-        return QStringLiteral("Xin chào, bạn có khỏe không?");
-    if (code == QLatin1String("id") || code == QLatin1String("ms"))
-        return QStringLiteral("Halo, apa kabar? Terima kasih.");
-    return QStringLiteral("Hola, ¿qué tal? Mañana, ça va très bien.");
-}
-
-/// Texto con el que se comprueban los glifos y se pinta la vista previa de
-/// los equivalentes de estilo: la traducción del bloque o, si aún no la hay,
-/// una muestra del idioma de destino.
-QString crossPreviewTextForBlock(const et::TextBlock &block, const QString &targetLanguage)
-{
-    if (block.hasTranslation())
-        return block.translation.simplified();
-    return latinSampleForLanguage(targetLanguage);
-}
-
 } // namespace
 
-class DocSnapshotCommand : public QUndoCommand
+QString komaAppStyleSheet()
 {
-public:
-    DocSnapshotCommand(MainWindow *window, const et::Document &before, int beforeSel,
-                       const QString &text)
-        : QUndoCommand(text), m_window(window), m_before(before), m_beforeSel(beforeSel)
-    {
-    }
-
-    void undo() override
-    {
-        m_window->restoreDocument(m_before, m_beforeSel);
-    }
-
-    void redo() override
-    {
-        if (!m_afterCaptured) {
-            m_after = m_window->m_document;
-            m_afterSel = m_window->currentIndex();
-            m_afterCaptured = true;
-        }
-        m_window->restoreDocument(m_after, m_afterSel);
-    }
-
-private:
-    MainWindow *m_window;
-    et::Document m_before;
-    et::Document m_after;
-    int m_beforeSel = -1;
-    int m_afterSel = -1;
-    bool m_afterCaptured = false;
-};
-
-QString komaAppStyleSheet(const QString &style)
-{
-    return appStyleSheet(style);
+    return appStyleSheet();
 }
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
 {
     setAcceptDrops(true);
-    setStyleSheet(appStyleSheet(QSettings().value(QStringLiteral("ui/style"), QStringLiteral("light")).toString()));
+    setStyleSheet(appStyleSheet());
     loadPlugins();
     buildActions();
-    m_undoStack = new QUndoStack(this);
     buildMenus();
     buildUi();
-    {
-        QSettings settings;
-        const QByteArray geometry = settings.value(QStringLiteral("ui/windowGeometry")).toByteArray();
-        if (!geometry.isEmpty())
-            restoreGeometry(geometry);
-        // El diseno de paneles siempre empieza limpio (Bloques visible y los
-        // demas como pestanas del mismo grupo); se cambia con la barra derecha.
-    }
     refreshProviderCombos();
     refreshBlockList();
     updateWindowTitle();
@@ -606,8 +281,6 @@ void MainWindow::applyFontLibrary(bool interactive)
         dynamic_cast<QObject *>(m_plugins.fontMatchers().value(0)));
     if (!host)
         return;
-    host->setCatalogEnabled(et::enabledFontProviders().contains(QStringLiteral("google")));
-    host->setOnlineOnly(et::onlineOnlyFonts());
 
     const QStringList directories = QSettings().value(QStringLiteral("fonts/libraryDirs"))
                                         .toString()
@@ -660,11 +333,6 @@ void MainWindow::buildActions()
     m_addRegionAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+R")));
     connect(m_addRegionAction, &QAction::triggered, this, &MainWindow::beginAddRegion);
 
-    m_addLassoAction = new QAction(tr("Añadir región con lazo"), this);
-    m_addLassoAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+R")));
-    m_addLassoAction->setToolTip(tr("Dibuja a mano el contorno del bloque."));
-    connect(m_addLassoAction, &QAction::triggered, this, &MainWindow::beginAddLassoRegion);
-
     m_readRegionAction = new QAction(tr("Leer región con OCR"), this);
     m_readRegionAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+R")));
     connect(m_readRegionAction, &QAction::triggered, this, &MainWindow::rereadSelectedBlock);
@@ -678,12 +346,6 @@ void MainWindow::buildActions()
     m_splitBlockAction->setToolTip(
         tr("Si la agrupación de un globo no sirve, vuelve a leer la zona y deja una línea por bloque."));
     connect(m_splitBlockAction, &QAction::triggered, this, &MainWindow::splitSelectedBlock);
-
-    m_mergeNextAction = new QAction(tr("Unir con el bloque siguiente"), this);
-    m_mergeNextAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+M")));
-    m_mergeNextAction->setToolTip(
-        tr("Fusiona el bloque seleccionado con el siguiente: texto unido y caja envolvente."));
-    connect(m_mergeNextAction, &QAction::triggered, this, &MainWindow::mergeWithNextBlock);
 
     m_moveUpAction = new QAction(tr("Subir en el orden de lectura"), this);
     m_moveUpAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+Up")));
@@ -742,16 +404,6 @@ void MainWindow::buildMenus()
     quitAction->setShortcut(QKeySequence::Quit);
     connect(quitAction, &QAction::triggered, this, &QWidget::close);
 
-    QMenu *mainEditMenu = menuBar()->addMenu(tr("&Editar"));
-    m_undoAction = new QAction(tr("Deshacer"), this);
-    m_undoAction->setShortcut(QKeySequence::Undo);
-    connect(m_undoAction, &QAction::triggered, this, &MainWindow::undo);
-    m_redoAction = new QAction(tr("Rehacer"), this);
-    m_redoAction->setShortcut(QKeySequence::Redo);
-    connect(m_redoAction, &QAction::triggered, this, &MainWindow::redo);
-    mainEditMenu->addAction(m_undoAction);
-    mainEditMenu->addAction(m_redoAction);
-
     QMenu *analysisMenu = menuBar()->addMenu(tr("&Análisis"));
     auto *detectAction = analysisMenu->addAction(tr("Detectar texto"));
     detectAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+D")));
@@ -779,8 +431,8 @@ void MainWindow::buildMenus()
     // Las acciones de bloque no van en Análisis: se repiten en el desplegable
     // «Editar» y en el menú contextual de la lista. Aquí se registran en la
     // ventana para que sus atajos sigan activos sin ocupar un menú.
-    for (QAction *action : {m_addRegionAction, m_addLassoAction, m_readRegionAction, m_removeBlockAction,
-                            m_splitBlockAction, m_mergeNextAction, m_moveUpAction, m_moveDownAction,
+    for (QAction *action : {m_addRegionAction, m_readRegionAction, m_removeBlockAction,
+                            m_splitBlockAction, m_moveUpAction, m_moveDownAction,
                             m_reviewAction, m_newSceneAction})
         addAction(action);
 
@@ -790,8 +442,7 @@ void MainWindow::buildMenus()
 
     auto *toolbar = addToolBar(tr("Principal"));
     toolbar->setObjectName(QStringLiteral("mainToolBar"));
-    toolbar->setMovable(true);
-    toolbar->setAllowedAreas(Qt::AllToolBarAreas);
+    toolbar->setMovable(false);
     toolbar->setIconSize(QSize(18, 18));
     toolbar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     // La barra solo lleva el flujo principal. Guardar y exportar viven en
@@ -801,49 +452,11 @@ void MainWindow::buildMenus()
     toolbar->addAction(detectAction);
     if (auto *button = qobject_cast<QToolButton *>(toolbar->widgetForAction(detectAction)))
         button->setObjectName(QStringLiteral("primaryButton"));
-    // Botón de actualizar/región: leer la región seleccionada con OCR.
-    auto *readRegionButton = new QToolButton(toolbar);
-    readRegionButton->setDefaultAction(m_readRegionAction);
-    readRegionButton->setIcon(style()->standardIcon(QStyle::SP_BrowserReload));
-    readRegionButton->setToolTip(m_readRegionAction->toolTip());
-    toolbar->addWidget(readRegionButton);
     toolbar->addAction(translateAllAction);
     // Botón aparte para traducir solo la viñeta elegida: cada motor traduce
     // distinto y así se puede probar sin tocar el resto de la página.
     toolbar->addAction(translateOneAction);
     toolbar->addSeparator();
-
-    // Barra de opciones de la herramienta activa (estilo Photoshop): cambia
-    // segun la herramienta seleccionada.
-    auto *toolOptionsBar = addToolBar(tr("Opciones de herramienta"));
-    toolOptionsBar->setObjectName(QStringLiteral("toolOptionsBar"));
-    toolOptionsBar->setMovable(false);
-    toolOptionsBar->setAllowedAreas(Qt::TopToolBarArea | Qt::BottomToolBarArea);
-    toolOptionsBar->setIconSize(QSize(16, 16));
-    toolOptionsBar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    m_constrainAction = new QAction(tr("Forzar cuadrado"), this);
-    m_constrainAction->setCheckable(true);
-    m_constrainAction->setChecked(false);
-    auto *constrainCheck = new QCheckBox(tr("Forzar cuadrado"), toolOptionsBar);
-    toolOptionsBar->addWidget(constrainCheck);
-    connect(m_constrainAction, &QAction::toggled, this, [this, constrainCheck](bool checked) {
-        m_view->setConstrainShape(checked);
-        if (constrainCheck->isChecked() != checked)
-            constrainCheck->setChecked(checked);
-    });
-    connect(constrainCheck, &QCheckBox::toggled, this, [this](bool checked) {
-        if (m_constrainAction->isChecked() != checked)
-            m_constrainAction->setChecked(checked);
-    });
-    // Solo mostrar opciones relevantes segun la herramienta activa.
-    auto updateToolOptions = [toolOptionsBar, constrainCheck, this](ImageView::Tool tool) {
-        constrainCheck->setVisible(tool == ImageView::Tool::Rectangle);
-        toolOptionsBar->setVisible(true);
-    };
-    connect(m_view, &ImageView::toolChanged, this, [updateToolOptions](int tool) {
-        updateToolOptions(static_cast<ImageView::Tool>(tool));
-    });
-    updateToolOptions(ImageView::Tool::Pointer);
 
     // Desplegable «Editar»: las mismas acciones que el menú contextual de la
     // lista de bloques, sin botones sueltos en la tarjeta.
@@ -853,11 +466,9 @@ void MainWindow::buildMenus()
     editButton->setPopupMode(QToolButton::InstantPopup);
     auto *editMenu = new QMenu(editButton);
     editMenu->addAction(m_addRegionAction);
-    editMenu->addAction(m_addLassoAction);
     editMenu->addAction(m_readRegionAction);
     editMenu->addSeparator();
     editMenu->addAction(m_splitBlockAction);
-    editMenu->addAction(m_mergeNextAction);
     editMenu->addAction(m_removeBlockAction);
     editMenu->addSeparator();
     editMenu->addAction(m_moveUpAction);
@@ -869,100 +480,12 @@ void MainWindow::buildMenus()
     toolbar->addWidget(editButton);
     toolbar->addSeparator();
 
-    // El panel de tipografias se abre desde la barra lateral de herramientas.
-}
-
-void MainWindow::refreshToolIcons()
-{
-    // Botones de herramientas y paneles llevan el tipo de icono en "iconKind".
-    const QList<QToolButton *> buttons = findChildren<QToolButton *>();
-    for (QToolButton *button : buttons) {
-        const QString kind = button->property("iconKind").toString();
-        if (!kind.isEmpty())
-            button->setIcon(makeToolIcon(kind));
-    }
-    // Las cabeceras de los docks de panel también usan ese icono.
-    const QList<QDockWidget *> docks = findChildren<QDockWidget *>();
-    for (QDockWidget *dock : docks) {
-        auto *collapse = dock->findChild<QToolButton *>(QStringLiteral("dockCollapseButton"));
-        if (!collapse)
-            continue;
-        const QString kind = collapse->property("iconKind").toString();
-        if (!kind.isEmpty())
-            collapse->setIcon(makeToolIcon(kind));
-    }
-}
-
-QIcon MainWindow::makeToolIcon(const QString &kind) const
-{
-    const QColor toolIconColor =
-        QSettings().value(QStringLiteral("ui/style"), QStringLiteral("light")).toString() ==
-                QStringLiteral("dark")
-            ? QColor(190, 196, 210)
-            : QColor(45, 52, 66);
-    QPixmap pixmap(20, 20);
-    pixmap.fill(Qt::transparent);
-    QPainter painter(&pixmap);
-    painter.setRenderHint(QPainter::Antialiasing, true);
-    QPen pen(toolIconColor, 1.6);
-    painter.setPen(pen);
-    painter.setBrush(Qt::NoBrush);
-    if (kind == QLatin1String("pointer")) {
-        QPolygonF arrow;
-        arrow << QPointF(5, 3) << QPointF(5, 16) << QPointF(8.5, 12.5)
-              << QPointF(11.5, 17) << QPointF(13.2, 16.2) << QPointF(10.2, 11.7)
-              << QPointF(14.5, 11.5);
-        painter.setBrush(toolIconColor);
-        painter.setPen(Qt::NoPen);
-        painter.drawPolygon(arrow);
-    } else if (kind == QLatin1String("rect")) {
-        QPen dashed(toolIconColor, 1.4, Qt::CustomDashLine);
-        dashed.setDashPattern({2.5, 2.0});
-        painter.setPen(dashed);
-        painter.drawRect(QRectF(3.5, 5.5, 13, 9));
-    } else if (kind == QLatin1String("lasso")) {
-        painter.setPen(QPen(toolIconColor, 1.5));
-        painter.setBrush(QColor(47, 111, 237, 28));
-        QPolygonF lasso;
-        lasso << QPointF(4, 8) << QPointF(7, 4) << QPointF(14, 5) << QPointF(16, 10)
-              << QPointF(12, 16) << QPointF(6, 15) << QPointF(3, 11);
-        painter.drawPolygon(lasso);
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(toolIconColor);
-        painter.drawEllipse(QPointF(4, 8), 1.5, 1.5);
-    } else if (kind == QLatin1String("lasso-freehand")) {
-        painter.setPen(QPen(toolIconColor, 1.5));
-        painter.setBrush(Qt::NoBrush);
-        QPainterPath loop;
-        loop.moveTo(QPointF(5.0, 13.2));
-        loop.cubicTo(QPointF(1.8, 11.8), QPointF(1.8, 6.2), QPointF(5.5, 4.8));
-        loop.cubicTo(QPointF(8.5, 3.5), QPointF(13.5, 3.8), QPointF(15.8, 6.8));
-        loop.cubicTo(QPointF(17.8, 9.5), QPointF(16.2, 13.0), QPointF(12.8, 13.8));
-        loop.cubicTo(QPointF(9.8, 14.6), QPointF(6.8, 14.2), QPointF(5.0, 13.2));
-        painter.drawPath(loop);
-        painter.drawEllipse(QPointF(4.8, 13.8), 1.2, 1.2);
-        painter.drawLine(QPointF(4.4, 14.8), QPointF(3.2, 17.2));
-    } else if (kind == QLatin1String("blocks")) {
-        painter.setPen(QPen(toolIconColor, 1.4));
-        painter.drawRoundedRect(QRectF(3.5, 4.5, 13, 4), 1.2, 1.2);
-        painter.drawRoundedRect(QRectF(3.5, 11.5, 13, 4), 1.2, 1.2);
-    } else if (kind == QLatin1String("detail")) {
-        painter.setPen(QPen(toolIconColor, 1.4));
-        painter.drawRoundedRect(QRectF(3.5, 3.5, 13, 13), 1.5, 1.5);
-        painter.drawLine(QPointF(6.5, 7.5), QPointF(13.5, 7.5));
-        painter.drawLine(QPointF(6.5, 10.5), QPointF(13.5, 10.5));
-        painter.drawLine(QPointF(6.5, 13.5), QPointF(10.5, 13.5));
-    } else if (kind == QLatin1String("fonts")) {
-        painter.setPen(QPen(toolIconColor, 1.2));
-        QFont f = painter.font();
-        f.setBold(true);
-        f.setPixelSize(13);
-        painter.setFont(f);
-        painter.drawText(QRectF(1, 1, 18, 18), Qt::AlignCenter, QStringLiteral("A"));
-        painter.drawLine(QPointF(4.5, 16.5), QPointF(15.5, 16.5));
-    }
-    painter.end();
-    return QIcon(pixmap);
+    // Panel extra de tipografías: oculto hasta que se pide aquí arriba.
+    m_fontsDockAction = toolbar->addAction(tr("Tipografías"));
+    m_fontsDockAction->setCheckable(true);
+    m_fontsDockAction->setToolTip(tr("Muestra u oculta el panel de tipografías."));
+    m_fontsDockAction->setStatusTip(
+        tr("Abre el panel con las fuentes parecidas al bloque seleccionado."));
 }
 
 void MainWindow::buildUi()
@@ -976,12 +499,12 @@ void MainWindow::buildUi()
     auto *providerRow = new QHBoxLayout(providerBox);
     providerRow->setContentsMargins(10, 2, 10, 4);
     providerRow->setSpacing(8);
-    m_ocrCombo = new QComboBox(providerBox);
+    m_ocrCombo = new QComboBox(this);
     m_translationCombo = new QComboBox(providerBox);
-    m_exporterCombo = new QComboBox(providerBox);
-    m_ocrLangCombo = new QComboBox(providerBox);
-    m_sourceLangCombo = new QComboBox(providerBox);
-    m_targetLangCombo = new QComboBox(providerBox);
+    m_exporterCombo = new QComboBox(this);
+    m_ocrLangCombo = new QComboBox(this);
+    m_sourceLangCombo = new QComboBox(this);
+    m_targetLangCombo = new QComboBox(this);
     for (QComboBox *combo : {m_ocrCombo, m_translationCombo, m_exporterCombo, m_ocrLangCombo,
                              m_sourceLangCombo, m_targetLangCombo}) {
         combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
@@ -1013,7 +536,6 @@ void MainWindow::buildUi()
             &MainWindow::refreshLanguageCombos);
 
     m_blockList = new QListWidget(this);
-    m_blockList->setObjectName(QStringLiteral("blockList"));
     m_blockList->setSelectionMode(QAbstractItemView::SingleSelection);
     // Una línea por bloque, con puntos suspensivos en vez de texto cortado.
     m_blockList->setTextElideMode(Qt::ElideRight);
@@ -1029,11 +551,9 @@ void MainWindow::buildUi()
                     m_blockList->setCurrentItem(item);
                 QMenu menu(this);
                 menu.addAction(m_addRegionAction);
-                menu.addAction(m_addLassoAction);
                 menu.addAction(m_readRegionAction);
                 menu.addSeparator();
                 menu.addAction(m_splitBlockAction);
-                menu.addAction(m_mergeNextAction);
                 menu.addAction(m_removeBlockAction);
                 menu.addSeparator();
                 menu.addAction(m_moveUpAction);
@@ -1047,18 +567,20 @@ void MainWindow::buildUi()
     // Tarjeta sin título: «Block 1 of 2» ya encabeza el contenido. El marco de
     // QGroupBox reserva 12 px de margen superior que aquí hacen falta abajo.
     auto *detailsBox = new QFrame(this);
-        detailsBox->setObjectName(QStringLiteral("detailsCard"));
+    detailsBox->setObjectName(QStringLiteral("detailsCard"));
+    detailsBox->setStyleSheet(QStringLiteral(
+        "QFrame#detailsCard { background: #ffffff; border: 1px solid #e2e6ee; "
+        "border-radius: 10px; }"));
     auto *detailsLayout = new QVBoxLayout(detailsBox);
     detailsLayout->setContentsMargins(8, 6, 8, 6);
     detailsLayout->setSpacing(2);
     auto makeFieldLabel = [detailsBox](const QString &text) {
         auto *label = new QLabel(text, detailsBox);
         label->setObjectName(QStringLiteral("fieldLabel"));
-        label->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
         return label;
     };
     m_coordsLabel = new QLabel(tr("Sin bloque seleccionado"), detailsBox);
-    m_coordsLabel->setWordWrap(true);
+    m_coordsLabel->setWordWrap(false);
     m_coordsLabel->setTextFormat(Qt::RichText);
     detailsLayout->addWidget(m_coordsLabel);
 
@@ -1113,9 +635,8 @@ void MainWindow::buildUi()
     m_originalEdit->setObjectName(QStringLiteral("transcriptionEdit"));
     m_originalEdit->setAcceptRichText(false);
     // La transcripción tiene prioridad: recibe más alto que la traducción.
-    m_originalEdit->setMinimumHeight(40);
+    m_originalEdit->setMinimumHeight(105);
     m_originalEdit->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    m_originalEdit->installEventFilter(this);
     detailsLayout->addWidget(m_originalEdit, 1);
 
     // Otras lecturas del OCR de la misma línea: el usuario pulsa una y pasa a
@@ -1152,7 +673,6 @@ void MainWindow::buildUi()
                 refreshBlockList(index);
                 refreshBlockDetails();
                 updateWindowTitle();
-                pushUndo(tr("Aplicar lectura alternativa"));
                 statusBar()->showMessage(
                     tr("Lectura alternativa aplicada. Revisa la transcripción."), 5000);
             });
@@ -1161,9 +681,8 @@ void MainWindow::buildUi()
     m_translationEdit = new QTextEdit(detailsBox);
     m_translationEdit->setObjectName(QStringLiteral("translationEdit"));
     m_translationEdit->setAcceptRichText(false);
-    m_translationEdit->setMinimumHeight(40);
+    m_translationEdit->setMinimumHeight(105);
     m_translationEdit->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    m_translationEdit->installEventFilter(this);
     detailsLayout->addWidget(m_translationEdit, 1);
 
     // Las tipografías van debajo del visor, en la misma columna: así a 1040 px
@@ -1179,21 +698,11 @@ void MainWindow::buildUi()
     auto *fontsButton = new QPushButton(tr("Sugerir tipografía de este bloque"), fontsPanel);
     fontsLayout->addWidget(fontsButton);
     connect(fontsButton, &QPushButton::clicked, this, &MainWindow::suggestFonts);
-    // Opción aparte, solo a petición: compara el estilo del recorte con las
-    // fuentes del alfabeto de destino. No se ejecuta en la búsqueda normal.
-    auto *crossButton = new QPushButton(tr("Buscar equivalente en otro abecedario"), fontsPanel);
-    crossButton->setObjectName(QStringLiteral("crossFontsButton"));
-    crossButton->setToolTip(tr("Compara grosor, contraste y tipo de trazo del recorte con "
-                               "fuentes en español, inglés, francés… Solo se ejecuta si lo pides."));
-    fontsLayout->addWidget(crossButton);
-    connect(crossButton, &QPushButton::clicked, this, &MainWindow::suggestCrossScriptFonts);
 
     m_fontsLabel = new QLabel(tr("Sin sugerencias todavía."), fontsPanel);
     m_fontsLabel->setWordWrap(true);
     m_fontsLabel->setOpenExternalLinks(true);
     m_fontsLabel->setTextFormat(Qt::RichText);
-    m_fontsLabel->setAlignment(Qt::AlignLeft | Qt::AlignTop);
-    m_fontsLabel->setObjectName(QStringLiteral("fontsLabel"));
     fontsLayout->addWidget(m_fontsLabel);
 
     // Conjunto de candidatas: nombre y muestra de cada fuente, en una lista
@@ -1205,22 +714,27 @@ void MainWindow::buildUi()
     m_fontScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     // El panel se puede encoger: la lista tiene su propia barra y las filas
     // nunca se cortan por abajo.
-    m_fontScroll->setMinimumHeight(60);
+    m_fontScroll->setMinimumHeight(140);
     m_fontList = new QWidget(m_fontScroll);
     m_fontList->setObjectName(QStringLiteral("fontList"));
     m_fontListLayout = new QVBoxLayout(m_fontList);
     m_fontListLayout->setContentsMargins(0, 0, 0, 0);
     m_fontListLayout->setSpacing(4);
-    m_fontListLayout->addStretch(1);
     m_fontScroll->setWidget(m_fontList);
-    fontsLayout->addWidget(m_fontScroll, 0);
-    fontsLayout->addStretch(1);
+    fontsLayout->addWidget(m_fontScroll, 1);
+
+    fontsPanel->hide();
+    if (m_fontsDockAction)
+        connect(m_fontsDockAction, &QAction::toggled, this, &MainWindow::toggleFontsPanel);
 
     connect(m_originalEdit, &QTextEdit::textChanged, this, &MainWindow::onOriginalEdited);
     connect(m_translationEdit, &QTextEdit::textChanged, this, &MainWindow::onTranslationEdited);
 
     auto *blockSection = new QFrame(this);
     blockSection->setObjectName(QStringLiteral("blocksCard"));
+    blockSection->setStyleSheet(QStringLiteral(
+        "QFrame#blocksCard { background: #ffffff; border: 1px solid #e2e6ee; "
+        "border-radius: 10px; }"));
     auto *blockLayout = new QVBoxLayout(blockSection);
     blockLayout->setContentsMargins(10, 6, 10, 6);
     blockLayout->setSpacing(4);
@@ -1230,459 +744,54 @@ void MainWindow::buildUi()
     blockRow->addWidget(m_blockList, 1);
     blockLayout->addLayout(blockRow, 1);
 
-    // Los bloques viven en el panel acoplable de la derecha; no hace falta
-    // contenedor intermedio (evita solapar la barra de menú).
+    // Proveedores y lista de bloques arriba; el detalle queda fijo abajo. La
+    // transcripción y la traducción se leen siempre, sin buscarlas.
+    auto *topPanel = new QWidget(this);
+    auto *topLayout = new QVBoxLayout(topPanel);
+    topLayout->setContentsMargins(0, 0, 0, 0);
+    topLayout->setSpacing(6);
+    topLayout->addWidget(providerBox);
+    topLayout->addWidget(blockSection, 1);
+
+    // Dos zonas redimensionables: arriba proveedores y bloques, abajo el
+    // detalle. El mínimo del detalle cubre etiquetas y los dos cuadros.
+    auto *rightSplitter = new QSplitter(Qt::Vertical, this);
+    rightSplitter->setObjectName(QStringLiteral("rightSplitter"));
+    rightSplitter->setChildrenCollapsible(false);
+    rightSplitter->addWidget(topPanel);
+    rightSplitter->addWidget(detailsBox);
+    // El alto sobrante va a la lectura, no a la lista de bloques.
+    rightSplitter->setStretchFactor(0, 0);
+    rightSplitter->setStretchFactor(1, 1);
+    rightSplitter->setSizes({190, 400});
     blockSection->setMinimumHeight(0);
-    detailsBox->setMinimumHeight(0);
+    detailsBox->setMinimumHeight(281);
 
-    // Contenedor con scroll: evita que "Traducción" se monte sobre la transcripción
-    // cuando el dock se apila arriba/abajo y queda muy bajo.
-    auto *detailsScroll = new QScrollArea(this);
-    detailsScroll->setObjectName(QStringLiteral("detailsScroll"));
-    detailsScroll->setWidgetResizable(true);
-    detailsScroll->setFrameShape(QFrame::NoFrame);
-    detailsScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    detailsScroll->setWidget(detailsBox);
+    auto *rightPanel = new QWidget(this);
+    rightPanel->setMinimumWidth(660);
+    auto *rightLayout = new QVBoxLayout(rightPanel);
+    rightLayout->setContentsMargins(10, 6, 10, 10);
+    rightLayout->setSpacing(0);
+    rightLayout->addWidget(rightSplitter);
 
-    // Escritorio modular: paneles acoplables que el usuario puede mover,
-    // soltar, apilar como pestañas o dejar flotando (estilo editor).
-    setDockNestingEnabled(true);
-    // Las pestanas de los paneles van arriba, como en un editor.
-    setTabPosition(Qt::AllDockWidgetAreas, QTabWidget::North);
-    setCorner(Qt::TopRightCorner, Qt::RightDockWidgetArea);
-    setCorner(Qt::BottomRightCorner, Qt::RightDockWidgetArea);
+    auto *leftSplitter = new QSplitter(Qt::Vertical, this);
+    leftSplitter->setObjectName(QStringLiteral("leftSplitter"));
+    leftSplitter->setChildrenCollapsible(false);
+    leftSplitter->addWidget(m_view);
+    leftSplitter->addWidget(fontsPanel);
+    leftSplitter->setStretchFactor(0, 1);
+    leftSplitter->setStretchFactor(1, 2);
+    // La imagen cede alto a las muestras: con 620 px hay que ver varias filas.
+    leftSplitter->setSizes({160, 360});
 
-    // (makeToolIcon es ahora un método de la clase; ver MainWindow.cpp)
+    auto *splitter = new QSplitter(Qt::Horizontal, this);
+    splitter->addWidget(leftSplitter);
+    splitter->addWidget(rightPanel);
+    splitter->setStretchFactor(0, 3);
+    splitter->setStretchFactor(1, 2);
+    splitter->setSizes({760, 560});
 
-        auto makeDock = [this](const QString &title, const QString &objectName, QWidget *content,
-                           const QString &iconKind) {
-        const QIcon icon = makeToolIcon(iconKind);
-        auto *dock = new QDockWidget(title, this);
-        dock->setObjectName(objectName);
-        dock->setAllowedAreas(Qt::AllDockWidgetAreas);
-
-        // Cabecera propia: asi no aparece el boton nativo de desacoplar.
-        auto *titleBar = new QWidget(dock);
-        titleBar->setObjectName(QStringLiteral("dockTitleBar"));
-        titleBar->setAttribute(Qt::WA_StyledBackground, true);
-        auto *headerLayout = new QHBoxLayout(titleBar);
-        headerLayout->setContentsMargins(2, 2, 2, 2);
-        headerLayout->setSpacing(2);
-        auto *collapseBtn = new QToolButton(titleBar);
-        collapseBtn->setObjectName(QStringLiteral("dockCollapseButton"));
-        collapseBtn->setAutoRaise(true);
-        collapseBtn->setIcon(icon);
-        collapseBtn->setProperty("iconKind", iconKind);
-        collapseBtn->setIconSize(QSize(16, 16));
-        collapseBtn->setToolTip(tr("Colapsar/expandir panel"));
-        collapseBtn->setFixedSize(24, 24);
-        auto *titleLabel = new QLabel(title, titleBar);
-        titleLabel->setObjectName(QStringLiteral("dockTitleLabel"));
-        // La X de cerrar solo se ve cuando el panel esta flotante.
-        auto *closeBtn = new QToolButton(titleBar);
-        closeBtn->setObjectName(QStringLiteral("dockCloseButton"));
-        closeBtn->setAutoRaise(true);
-        closeBtn->setText(QStringLiteral("×"));
-        closeBtn->setFixedSize(20, 20);
-        closeBtn->setVisible(false);
-        headerLayout->addWidget(collapseBtn);
-        headerLayout->addWidget(titleLabel, 1);
-        headerLayout->addWidget(closeBtn);
-        dock->setTitleBarWidget(titleBar);
-
-        auto collapsed = std::make_shared<bool>(false);
-        auto applyCollapse = [dock, titleBar, headerLayout, content, titleLabel, collapseBtn,
-                              closeBtn, collapsed](bool collapse) {
-            *collapsed = collapse;
-            const bool floating = dock->isFloating();
-            const bool doCollapse = collapse && !floating;
-            content->setVisible(!doCollapse);
-            titleLabel->setVisible(!doCollapse);
-            headerLayout->setAlignment(collapseBtn, doCollapse ? Qt::AlignHCenter : Qt::AlignLeft);
-            closeBtn->setVisible(floating);
-            if (doCollapse) {
-                dock->setMaximumWidth(40);
-                titleBar->setMaximumWidth(36);
-            } else {
-                dock->setMaximumWidth(QWIDGETSIZE_MAX);
-                titleBar->setMaximumWidth(QWIDGETSIZE_MAX);
-            }
-        };
-        connect(collapseBtn, &QToolButton::clicked, this, [applyCollapse, collapsed] {
-            applyCollapse(!*collapsed);
-        });
-        connect(closeBtn, &QToolButton::clicked, dock, [dock] {
-            dock->setProperty("closedByPanelX", true);
-            dock->close();
-        });
-
-        dock->setWidget(content);
-        // Sin boton de desacoplar: solo se mueve o se anida arrastrando.
-        dock->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable
-                          | QDockWidget::DockWidgetClosable);
-        connect(dock, &QDockWidget::topLevelChanged, this,
-                [applyCollapse, collapsed](bool) {
-            applyCollapse(*collapsed);
-        });
-        return dock;
-    };
-
-    auto *blocksPanel = new QWidget(this);
-    auto *blocksPanelLayout = new QVBoxLayout(blocksPanel);
-    blocksPanelLayout->setContentsMargins(8, 6, 8, 8);
-    blocksPanelLayout->setSpacing(6);
-    blocksPanelLayout->addWidget(providerBox);
-    blocksPanelLayout->addWidget(blockSection, 1);
-
-    auto *blocksDock = makeDock(tr("Bloques"), QStringLiteral("blocksDock"), blocksPanel,
-                                QStringLiteral("blocks"));
-    auto *detailDock = makeDock(tr("Detalle"), QStringLiteral("detailDock"), detailsScroll,
-                                QStringLiteral("detail"));
-    auto *fontsDock = makeDock(tr("Tipografias"), QStringLiteral("fontsDock"), fontsPanel,
-                               QStringLiteral("fonts"));
-
-    // La X solo cuando el panel esta flotante (gestionado por makeDock).
-
-    // Panel de herramientas: vertical, solo iconos, movible y comprimible.
-    auto *toolsPanel = new QWidget(this);
-    toolsPanel->setObjectName(QStringLiteral("toolsPanel"));
-    auto *toolsLayout = new QVBoxLayout(toolsPanel);
-    toolsLayout->setContentsMargins(2, 4, 2, 4);
-    toolsLayout->setSpacing(2);
-
-
-    auto makeToolButton = [this, toolsPanel](const QString &iconKind, const QString &tip) {
-        auto *button = new QToolButton(toolsPanel);
-        button->setIcon(makeToolIcon(iconKind));
-        button->setIconSize(QSize(20, 20));
-        button->setCheckable(true);
-        button->setAutoRaise(true);
-        button->setToolTip(tip);
-        button->setFixedSize(32, 32);
-        button->setProperty("iconKind", iconKind);
-        return button;
-    };
-
-    auto *pointerToolButton = makeToolButton(QStringLiteral("pointer"),
-                                             tr("Seleccionar y mover bloques"));
-    auto *rectToolButton = makeToolButton(QStringLiteral("rect"),
-                                          tr("Crear bloque rectangular"));
-    auto *lassoToolButton = makeToolButton(QStringLiteral("lasso-freehand"),
-                                           tr("Crear bloque con lazo"));
-    pointerToolButton->setChecked(true);
-    pointerToolButton->setShortcut(QKeySequence(Qt::Key_V));
-    rectToolButton->setShortcut(QKeySequence(Qt::Key_R));
-    lassoToolButton->setShortcut(QKeySequence(Qt::Key_L));
-
-    auto syncToolButtons = [pointerToolButton, rectToolButton, lassoToolButton](ImageView::Tool tool) {
-        pointerToolButton->setChecked(tool == ImageView::Tool::Pointer);
-        rectToolButton->setChecked(tool == ImageView::Tool::Rectangle);
-        lassoToolButton->setChecked(tool == ImageView::Tool::LassoFreehand);
-    };
-
-    connect(pointerToolButton, &QToolButton::clicked, this, [this, syncToolButtons] {
-        m_view->setTool(ImageView::Tool::Pointer);
-        syncToolButtons(ImageView::Tool::Pointer);
-    });
-    connect(rectToolButton, &QToolButton::clicked, this, [this, syncToolButtons] {
-        m_view->setTool(ImageView::Tool::Rectangle);
-        syncToolButtons(ImageView::Tool::Rectangle);
-    });
-    connect(lassoToolButton, &QToolButton::clicked, this, [this, syncToolButtons] {
-        m_view->setTool(ImageView::Tool::LassoFreehand);
-        syncToolButtons(ImageView::Tool::LassoFreehand);
-    });
-    connect(m_view, &ImageView::toolChanged, this, [syncToolButtons](int tool) {
-        syncToolButtons(static_cast<ImageView::Tool>(tool));
-    });
-
-    auto *toolOptionsButton = new QToolButton(toolsPanel);
-    toolOptionsButton->setText(QStringLiteral("..."));
-    toolOptionsButton->setToolTip(tr("Opciones de seleccion"));
-    toolOptionsButton->setAutoRaise(true);
-    toolOptionsButton->setFixedSize(32, 24);
-    toolOptionsButton->setPopupMode(QToolButton::InstantPopup);
-    auto *toolOptionsMenu = new QMenu(toolOptionsButton);
-    toolOptionsMenu->addAction(m_constrainAction);
-    toolOptionsButton->setMenu(toolOptionsMenu);
-
-    toolsLayout->addWidget(pointerToolButton);
-    toolsLayout->addWidget(rectToolButton);
-    toolsLayout->addWidget(lassoToolButton);
-    toolsLayout->addSpacing(2);
-    auto *sep1 = new QFrame(toolsPanel);
-    sep1->setFrameShape(QFrame::HLine);
-    sep1->setFrameShadow(QFrame::Sunken);
-    toolsLayout->addWidget(sep1);
-    toolsLayout->addSpacing(2);
-    toolsLayout->addWidget(toolOptionsButton);
-    toolsLayout->addSpacing(4);
-
-    // La barra lateral izquierda solo lleva las herramientas de seleccion.
-    // Los paneles desplegables (Bloques/Detalle/Tipografias) viven a la
-    // derecha y se anidan como pestañas; se muestran/ocultan desde Ver.
-    toolsLayout->addStretch(1);
-
-    auto *toolsDock = new QDockWidget(QString(), this);
-    toolsDock->setObjectName(QStringLiteral("toolsDock"));
-    toolsDock->setWidget(toolsPanel);
-    // Barra fija: no se puede sacar ni cerrar por accidente.
-    toolsDock->setFeatures(QDockWidget::NoDockWidgetFeatures);
-    toolsDock->setMaximumWidth(56);
-    // Sin cabecera visible: la barra de herramientas no necesita título.
-    auto *toolsTitle = new QWidget(toolsDock);
-    toolsTitle->setFixedHeight(0);
-    toolsDock->setTitleBarWidget(toolsTitle);
-    m_toolsDock = toolsDock;
-
-    // Barra derecha: iconos para desplegar/ocultar los paneles.
-    auto *panelToolsPanel = new QWidget(this);
-    panelToolsPanel->setObjectName(QStringLiteral("panelToolsPanel"));
-    auto *panelToolsLayout = new QVBoxLayout(panelToolsPanel);
-    panelToolsLayout->setContentsMargins(2, 4, 2, 4);
-    panelToolsLayout->setSpacing(2);
-
-    auto *blocksPanelButton = makeToolButton(QStringLiteral("blocks"), tr("Bloques"));
-    auto *detailPanelButton = makeToolButton(QStringLiteral("detail"), tr("Detalle"));
-    auto *fontsPanelButton = makeToolButton(QStringLiteral("fonts"), tr("Tipografias"));
-    blocksPanelButton->setChecked(true);
-    detailPanelButton->setChecked(true);
-    fontsPanelButton->setChecked(false);
-    panelToolsLayout->addWidget(blocksPanelButton);
-    panelToolsLayout->addWidget(detailPanelButton);
-    panelToolsLayout->addWidget(fontsPanelButton);
-    panelToolsLayout->addStretch(1);
-
-    auto *panelsDock = new QDockWidget(QString(), this);
-    panelsDock->setObjectName(QStringLiteral("panelsDock"));
-    panelsDock->setWidget(panelToolsPanel);
-    // Barra fija: no se puede sacar ni cerrar por accidente.
-    panelsDock->setFeatures(QDockWidget::NoDockWidgetFeatures);
-    panelsDock->setMaximumWidth(56);
-    // Sin cabecera visible: la barra de paneles no necesita título.
-    auto *panelsTitle = new QWidget(panelsDock);
-    panelsTitle->setFixedHeight(0);
-    panelsDock->setTitleBarWidget(panelsTitle);
-
-
-    m_view->setMinimumSize(320, 240);
-    setCentralWidget(m_view);
-
-    addDockWidget(Qt::LeftDockWidgetArea, toolsDock);
-    addDockWidget(Qt::RightDockWidgetArea, blocksDock);
-    addDockWidget(Qt::RightDockWidgetArea, panelsDock);
-    // La barra de iconos derecha va al lado derecho de los paneles de contenido.
-    // Se coloca antes de anidar las pestanas para que el grupo no se pierda.
-    splitDockWidget(blocksDock, panelsDock, Qt::Horizontal);
-    addDockWidget(Qt::RightDockWidgetArea, detailDock);
-    addDockWidget(Qt::RightDockWidgetArea, fontsDock);
-    tabifyDockWidget(blocksDock, detailDock);
-    tabifyDockWidget(detailDock, fontsDock);
-    resizeDocks({blocksDock, detailDock, fontsDock}, {320, 320, 320}, Qt::Horizontal);
-    resizeDocks({toolsDock, panelsDock}, {44, 44}, Qt::Horizontal);
-    // Al inicio solo se ve Bloques; Detalle y Tipografias se anaden como
-    // pestanas del mismo grupo cuando se activan en la barra derecha.
-    blocksDock->raise();
-    detailDock->hide();
-    fontsDock->hide();
-    blocksDock->raise();
-
-    // Un solo grupo de pestanas: el boton indica si el panel esta abierto.
-    // Pulsarlo lo abre (o lo trae al frente si ya esta abierto); pulsarlo
-    // otra vez cuando es la pestana activa lo cierra.
-    auto setPanelOpen = [](QToolButton *button, QDockWidget *dock, bool open) {
-        button->setProperty("panelOpen", open);
-        button->setChecked(open);
-        if (open) {
-            dock->show();
-            dock->raise();
-        } else if (dock->isVisible()) {
-            dock->hide();
-        }
-    };
-    // Una pestana que no es la activa sigue marcada como visible, pero queda
-    // fuera del area del panel; solo la activa cae dentro de la ventana.
-    auto isDockActive = [this](QDockWidget *dock) {
-        if (!dock->isVisible())
-            return false;
-        if (dock->isFloating())
-            return true;
-        const QRect area(dock->mapTo(this, QPoint(0, 0)), dock->size());
-        return area.intersects(rect());
-    };
-    auto onPanelButtonClicked = [this, setPanelOpen, isDockActive](QToolButton *button,
-                                                                  QDockWidget *dock) {
-        const bool wasOpen = button->property("panelOpen").toBool();
-        const bool active = isDockActive(dock);
-        setPanelOpen(button, dock, !(wasOpen && active));
-    };
-    auto syncPanelClosedByX = [](QToolButton *button, QDockWidget *dock) {
-        QObject::connect(dock, &QDockWidget::visibilityChanged, button, [button, dock](bool) {
-            if (!dock->isVisible() && dock->property("closedByPanelX").toBool()) {
-                dock->setProperty("closedByPanelX", false);
-                button->setProperty("panelOpen", false);
-                button->setChecked(false);
-            }
-        });
-    };
-
-    blocksPanelButton->setProperty("panelOpen", true);
-    detailPanelButton->setProperty("panelOpen", false);
-    fontsPanelButton->setProperty("panelOpen", false);
-    blocksPanelButton->setChecked(true);
-    detailPanelButton->setChecked(false);
-    fontsPanelButton->setChecked(false);
-
-    connect(blocksPanelButton, &QToolButton::clicked, this,
-            [blocksPanelButton, blocksDock, onPanelButtonClicked]() {
-        onPanelButtonClicked(blocksPanelButton, blocksDock);
-    });
-    connect(detailPanelButton, &QToolButton::clicked, this,
-            [detailPanelButton, detailDock, onPanelButtonClicked]() {
-        onPanelButtonClicked(detailPanelButton, detailDock);
-    });
-    connect(fontsPanelButton, &QToolButton::clicked, this,
-            [fontsPanelButton, fontsDock, onPanelButtonClicked]() {
-        onPanelButtonClicked(fontsPanelButton, fontsDock);
-    });
-    syncPanelClosedByX(blocksPanelButton, blocksDock);
-    syncPanelClosedByX(detailPanelButton, detailDock);
-    syncPanelClosedByX(fontsPanelButton, fontsDock);
-
-    m_blocksDock = blocksDock;
-    m_detailsDock = detailDock;
-    m_fontsDock = fontsDock;
-
-    auto *resetLayoutAction = new QAction(tr("Restablecer diseno"), this);
-    resetLayoutAction->setStatusTip(tr("Vuelve a colocar los paneles en su posicion inicial."));
-    connect(resetLayoutAction, &QAction::triggered, this, [this, toolsDock, panelsDock, blocksDock, detailDock, fontsDock, blocksPanelButton, detailPanelButton, fontsPanelButton] {
-        // Vuelve al diseno inicial guardado al crear la ventana: pestanas
-        // anidadas, barra de iconos a la derecha y solo Bloques visible.
-        if (!m_defaultDockState.isEmpty())
-            restoreState(m_defaultDockState);
-        for (QDockWidget *dock : {toolsDock, panelsDock}) {
-            dock->setFloating(false);
-            dock->setFeatures(QDockWidget::NoDockWidgetFeatures);
-            dock->show();
-        }
-        for (QDockWidget *dock : {blocksDock, detailDock, fontsDock}) {
-            dock->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable
-                              | QDockWidget::DockWidgetClosable);
-        }
-        blocksPanelButton->setProperty("panelOpen", true);
-        blocksPanelButton->setChecked(true);
-        detailPanelButton->setProperty("panelOpen", false);
-        detailPanelButton->setChecked(false);
-        fontsPanelButton->setProperty("panelOpen", false);
-        fontsPanelButton->setChecked(false);
-    });
-    // Las acciones de Ver usan la misma logica que la barra derecha.
-    auto makePanelAction = [setPanelOpen](const QString &text, QToolButton *button,
-                                          QDockWidget *dock) {
-        auto *action = new QAction(text, button);
-        action->setCheckable(true);
-        action->setChecked(button->isChecked());
-        QObject::connect(action, &QAction::triggered, button,
-                         [setPanelOpen, button, dock](bool checked) {
-            setPanelOpen(button, dock, checked);
-        });
-        QObject::connect(button, &QToolButton::toggled, action, [action](bool checked) {
-            action->setChecked(checked);
-        });
-        return action;
-    };
-    QMenu *viewMenu = menuBar()->addMenu(tr("&Ver"));
-    viewMenu->addAction(makePanelAction(tr("Bloques"), blocksPanelButton, blocksDock));
-    viewMenu->addAction(makePanelAction(tr("Detalle"), detailPanelButton, detailDock));
-    viewMenu->addAction(makePanelAction(tr("Tipografias"), fontsPanelButton, fontsDock));
-        viewMenu->addSeparator();
-    viewMenu->addAction(resetLayoutAction);
-
-    // Distribuciones de paneles: una predeterminada y hasta las que el usuario
-    // guarde. Cada una se almacena en los ajustes con su nombre.
-    auto *layoutsMenu = viewMenu->addMenu(tr("Distribuciones"));
-    std::function<void()> refreshLayoutsMenu;
-    refreshLayoutsMenu = [this, layoutsMenu, &refreshLayoutsMenu]() {
-        layoutsMenu->clear();
-        auto *saveAction = layoutsMenu->addAction(tr("Guardar distribución actual…"));
-        connect(saveAction, &QAction::triggered, this,
-                [this, layoutsMenu, refreshLayoutsMenu]() {
-            bool ok = false;
-            const QString name = QInputDialog::getText(
-                this, tr("Guardar distribución"), tr("Nombre:"), QLineEdit::Normal,
-                tr("Distribucion 2"), &ok);
-            if (!ok || name.trimmed().isEmpty())
-                return;
-            QSettings settings;
-            QStringList names = settings.value(QStringLiteral("layouts/names")).toStringList();
-            if (!names.contains(name))
-                names.append(name);
-            settings.setValue(QStringLiteral("layouts/names"), names);
-            settings.setValue(QStringLiteral("layouts/") + name, saveState());
-            refreshLayoutsMenu();
-            statusBar()->showMessage(tr("Distribución guardada: %1").arg(name), 3000);
-        });
-        layoutsMenu->addSeparator();
-        QSettings settings;
-        const QStringList names = settings.value(QStringLiteral("layouts/names")).toStringList();
-        for (const QString &name : names) {
-            auto *loadAction = layoutsMenu->addAction(name);
-            connect(loadAction, &QAction::triggered, this,
-                    [this, name]() {
-                QSettings s;
-                const QByteArray state = s.value(QStringLiteral("layouts/") + name).toByteArray();
-                if (!state.isEmpty())
-                    restoreState(state);
-                statusBar()->showMessage(tr("Distribución cargada: %1").arg(name), 3000);
-            });
-        }
-        if (!names.isEmpty())
-            layoutsMenu->addSeparator();
-        auto *removeAction = layoutsMenu->addAction(tr("Eliminar distribución guardada…"));
-        connect(removeAction, &QAction::triggered, this,
-                [this, refreshLayoutsMenu]() {
-            QSettings settings;
-            const QStringList names = settings.value(QStringLiteral("layouts/names")).toStringList();
-            if (names.isEmpty()) {
-                statusBar()->showMessage(tr("No hay distribuciones guardadas."), 3000);
-                return;
-            }
-            bool ok = false;
-            const QString name = QInputDialog::getItem(
-                this, tr("Eliminar distribución"), tr("Nombre:"), names, 0, false, &ok);
-            if (!ok || name.isEmpty())
-                return;
-            QSettings s;
-            QStringList updated = s.value(QStringLiteral("layouts/names")).toStringList();
-            updated.removeAll(name);
-            s.setValue(QStringLiteral("layouts/names"), updated);
-            s.remove(QStringLiteral("layouts/") + name);
-            refreshLayoutsMenu();
-            statusBar()->showMessage(tr("Distribución eliminada: %1").arg(name), 3000);
-        });
-    };
-    refreshLayoutsMenu();
-
-    // Cambio de estilo, para elegir.
-    auto *styleMenu = viewMenu->addMenu(tr("Estilo"));
-    auto *lightAction = styleMenu->addAction(tr("Claro"));
-    auto *darkAction = styleMenu->addAction(tr("Oscuro"));
-    const auto applyStyle = [this](const QString &style) {
-        QSettings().setValue(QStringLiteral("ui/style"), style);
-        const QString sheet = appStyleSheet(style);
-        if (auto *app = qobject_cast<QApplication *>(QCoreApplication::instance()))
-            app->setStyleSheet(sheet);
-        setStyleSheet(sheet);
-        refreshToolIcons();
-    };
-    connect(lightAction, &QAction::triggered, this, [applyStyle] {
-        applyStyle(QStringLiteral("light"));
-    });
-    connect(darkAction, &QAction::triggered, this, [applyStyle] {
-        applyStyle(QStringLiteral("dark"));
-    });
-
-    m_defaultDockState = saveState();
+    setCentralWidget(splitter);
 
     m_progress = new QProgressBar(this);
     m_progress->setObjectName(QStringLiteral("progressBar"));
@@ -1719,19 +828,8 @@ void MainWindow::buildUi()
     statusBar()->showMessage(tr("Listo. Abre una imagen para empezar."));
 
     connect(m_view, &ImageView::blockSelected, this, &MainWindow::onBlockSelected);
-    connect(m_view, &ImageView::geometryEditStarted, this, [this] {
-        if (!m_busy && !m_undoPendingValid) {
-            m_undoPendingDoc = m_document;
-            m_undoPendingSel = currentIndex();
-            m_undoPendingValid = true;
-        }
-    });
-    connect(m_view, &ImageView::geometryEditFinished, this, [this] {
-        if (m_undoPendingValid) pushUndo(tr("Mover o cambiar bloque"));
-    });
     connect(m_view, &ImageView::blockGeometryChanged, this, &MainWindow::onBlockGeometryChanged);
     connect(m_view, &ImageView::regionCreated, this, &MainWindow::onRegionCreated);
-    connect(m_view, &ImageView::polygonRegionCreated, this, &MainWindow::onPolygonRegionCreated);
     connect(m_view, &ImageView::zoomChanged, this, [this](double percent) {
         statusBar()->showMessage(tr("Zoom: %1%").arg(qRound(percent)), 1500);
     });
@@ -1859,11 +957,7 @@ void MainWindow::refreshLanguageCombos()
 
 int MainWindow::currentIndex() const
 {
-    if (m_view && m_view->selectedIndex() >= 0)
-        return m_view->selectedIndex();
-    if (m_blockList && m_blockList->currentRow() >= 0)
-        return m_blockList->currentRow();
-    return -1;
+    return m_view ? m_view->selectedIndex() : -1;
 }
 
 void MainWindow::refreshBlockList(int selectIndex)
@@ -1873,10 +967,6 @@ void MainWindow::refreshBlockList(int selectIndex)
     for (int i = 0; i < m_document.count(); ++i) {
         const et::TextBlock *block = m_document.blockAt(i);
         if (!block)
-            continue;
-        const int threshold = QSettings().value(QStringLiteral("ocr/confidenceThreshold"), 0).toInt();
-        if (threshold > 0 && block->confidence >= 0.0
-            && qRound(block->confidence * 100.0) < threshold)
             continue;
         const QString label = tr("%1  %2  %3  %4")
                                   .arg(QString::number(i + 1, 10).rightJustified(2, QLatin1Char('0')),
@@ -1927,18 +1017,6 @@ void MainWindow::refreshBlockDetails()
 {
     const int index = currentIndex();
     const et::TextBlock *block = m_document.blockAt(index);
-    // Los equivalentes de estilo solo valen para el bloque y el texto con los
-    // que se calcularon; si cambia la selección, la traducción o el idioma de
-    // destino, se descartan y se vuelven a pedir cuando el usuario quiera.
-    const QString targetLanguage = (m_targetLangCombo && m_targetLangCombo->count() > 0)
-        ? m_targetLangCombo->currentData().toString()
-        : m_document.targetLanguage();
-    const QString crossPreview = block ? crossPreviewTextForBlock(*block, targetLanguage) : QString();
-    if (m_crossBlockIndex != index || m_crossPreviewText != crossPreview) {
-        m_crossFonts.clear();
-        m_crossBlockIndex = -1;
-        m_crossPreviewText.clear();
-    }
 
     m_updatingUi = true;
     clearFontPreviewRows();
@@ -1992,75 +1070,47 @@ void MainWindow::refreshBlockDetails()
 
         updateBlockGeometryLabel();
 
-        const bool hasNormalFonts = !block->fonts.isEmpty();
-        const bool hasCrossFonts = !m_crossFonts.isEmpty();
-        if (!hasNormalFonts && !hasCrossFonts) {
+        if (block->fonts.isEmpty()) {
             m_fontsLabel->setText(tr("Sin sugerencias todavía."));
         } else {
-            if (hasNormalFonts) {
-                // 60 % ya es una muestra útil para probar en el texto, aunque no
-                // llegue al 75 % que se exige para llamarla coincidencia sostenida.
-                const bool firstUsable = block->fonts.first().score >= 0.60;
-                QString heading = firstUsable
-                    ? tr("Ordenadas por parecido de forma, no es una identificación exacta.")
-                    : tr("Ninguna se parece lo suficiente; este es el conjunto más cercano.");
-                const int limit = et::fontResultLimit();
-                const int shown = qMin(static_cast<int>(block->fonts.size()), limit);
-                if (block->fonts.size() > shown) {
-                    heading += QLatin1Char(' ')
-                        + tr("Se muestran los %1 mejores de %2; aumenta la cantidad en Ajustes → Tipografías.")
-                              .arg(shown)
-                              .arg(block->fonts.size());
-                }
-                m_fontsLabel->setText(heading);
-            } else {
-                m_fontsLabel->setText(tr("Similitudes de estilo en alfabeto latino: parecido aproximado, no es la fuente original."));
+            // 60 % ya es una muestra útil para probar en el texto, aunque no
+            // llegue al 75 % que se exige para llamarla coincidencia sostenida.
+            const bool firstUsable = block->fonts.first().score >= 0.60;
+            QString heading = firstUsable
+                ? tr("Ordenadas por parecido de forma, no es una identificación exacta.")
+                : tr("Ninguna se parece lo suficiente; este es el conjunto más cercano.");
+            const int limit = et::fontResultLimit();
+            const int shown = qMin(static_cast<int>(block->fonts.size()), limit);
+            if (block->fonts.size() > shown) {
+                heading += QLatin1Char(' ')
+                    + tr("Se muestran los %1 mejores de %2; aumenta la cantidad en Ajustes → Tipografías.")
+                          .arg(shown)
+                          .arg(block->fonts.size());
             }
+            m_fontsLabel->setText(heading);
 
             const QImage image = m_document.image();
             const QImage original = et::cropBlockRegion(image, block->rect, block->polygon, 0);
+            const bool mixedReliability = firstUsable;
             if (!original.isNull()) {
                 QImage scaled = original;
-                if (scaled.width() > 220)
-                    scaled = scaled.scaledToWidth(220, Qt::SmoothTransformation);
-                if (scaled.height() > 120)
-                    scaled = scaled.scaledToHeight(120, Qt::SmoothTransformation);
+                if (scaled.width() > 165)
+                    scaled = scaled.scaledToWidth(165, Qt::SmoothTransformation);
+                if (scaled.height() > 130)
+                    scaled = scaled.scaledToHeight(130, Qt::SmoothTransformation);
                 addFontPreviewRow(tr("Original del cómic"), QString(), scaled, QString(), QString());
             }
-            if (hasNormalFonts) {
-                const bool mixedReliability = block->fonts.first().score >= 0.60;
-                const int limit = et::fontResultLimit();
-                const int shown = qMin(static_cast<int>(block->fonts.size()), limit);
-                for (int index = 0; index < shown; ++index) {
-                    const et::FontCandidate &candidate = block->fonts.at(index);
-                    const int rank = index + 1;
-                    const QString family = candidate.family.section(QStringLiteral(" — "), 0, 0);
-                    const QString style = candidate.family.section(QStringLiteral(" — "), 1);
-                    QString detail = tr("%1 · %2 %").arg(style).arg(qRound(candidate.score * 100.0));
-                    if (mixedReliability && candidate.score < 0.60)
-                        detail += tr(" · no confirmada");
-                    addFontPreviewRow(tr("%1. %2").arg(rank).arg(family), detail,
-                                      renderFontSample(family, style, block->text.simplified(), 260),
-                                      candidate.sourceUrl, candidate.licenseNote, family);
-                }
-            }
-            if (hasCrossFonts) {
-                if (hasNormalFonts) {
-                    addFontSectionLabel(tr("Equivalente de estilo en alfabeto latino (parecido aproximado, no es la fuente original)"));
-                }
-                const int limit = et::fontResultLimit();
-                const int shown = qMin(static_cast<int>(m_crossFonts.size()), limit);
-                for (int index = 0; index < shown; ++index) {
-                    const et::FontCandidate &candidate = m_crossFonts.at(index);
-                    const QString family = candidate.family.section(QStringLiteral(" — "), 0, 0);
-                    const QString style = candidate.family.section(QStringLiteral(" — "), 1);
-                    QString detail = tr("%1 · estilo %2 %").arg(style).arg(qRound(candidate.score * 100.0));
-                    if (candidate.score < 0.45)
-                        detail += tr(" · parecido bajo");
-                    addFontPreviewRow(tr("Equivalente %1. %2").arg(index + 1).arg(family), detail,
-                                      renderFontSample(family, style, crossPreview, 260),
-                                      candidate.sourceUrl, candidate.licenseNote, family);
-                }
+            for (int index = 0; index < shown; ++index) {
+                const et::FontCandidate &candidate = block->fonts.at(index);
+                const int rank = index + 1;
+                const QString family = candidate.family.section(QStringLiteral(" — "), 0, 0);
+                const QString style = candidate.family.section(QStringLiteral(" — "), 1);
+                QString detail = tr("%1 · %2 %").arg(style).arg(qRound(candidate.score * 100.0));
+                if (mixedReliability && candidate.score < 0.60)
+                    detail += tr(" · no confirmada");
+                addFontPreviewRow(tr("%1. %2").arg(rank).arg(family), detail,
+                                  renderFontSample(family, style, block->text.simplified(), 165),
+                                  candidate.sourceUrl, candidate.licenseNote);
             }
         }
     }
@@ -2084,29 +1134,17 @@ void MainWindow::clearFontPreviewRows()
     }
 }
 
-void MainWindow::addFontSectionLabel(const QString &text)
-{
-    if (!m_fontListLayout)
-        return;
-    auto *label = new QLabel(text, m_fontList);
-    label->setObjectName(QStringLiteral("fontSectionLabel"));
-    label->setWordWrap(true);
-    m_fontListLayout->addWidget(label);
-    m_fontRows << text;
-}
-
 void MainWindow::addFontPreviewRow(const QString &title, const QString &detail,
                                    const QImage &sample, const QString &sourceUrl,
-                                   const QString &licenseNote, const QString &family)
+                                   const QString &licenseNote)
 {
     if (!m_fontListLayout)
         return;
     // Nombre a la izquierda y muestra a la derecha: así caben muchas filas en
     // la lista y se pueden comparar varias tipografías sin desplazarse. La
     // altura es fija para que ninguna fila quede cortada por el borde.
-    // La licencia visible: solo se marca en rojo cuando es de DaFont.
-    const bool isDaFont = licenseNote.startsWith(QStringLiteral("DaFont:"))
-                          || licenseNote.startsWith(QStringLiteral("Catálogo DaFont:"));
+    // La licencia visible: DaFont no es apto para uso comercial sin revisar.
+    const bool isDaFont = licenseNote.contains(QStringLiteral("DaFont"));
     m_fontRows << title + QStringLiteral(" | ") + detail
                   + (licenseNote.isEmpty() ? QString() : QStringLiteral(" | ") + licenseNote);
 
@@ -2115,23 +1153,21 @@ void MainWindow::addFontPreviewRow(const QString &title, const QString &detail,
     // altura fija recortaba las notas largas.
     auto *row = new QWidget(m_fontList);
     row->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
-    row->setObjectName(QStringLiteral("fontPreviewRow"));
     auto *layout = new QHBoxLayout(row);
-    layout->setContentsMargins(12, 8, 12, 8);
-    layout->setSpacing(12);
+    layout->setContentsMargins(2, 5, 2, 5);
+    layout->setSpacing(8);
 
     auto *labels = new QVBoxLayout();
     labels->setContentsMargins(0, 0, 0, 0);
     labels->setSpacing(2);
     auto *titleLabel = new QLabel(row);
-    titleLabel->setFixedWidth(170);
+    titleLabel->setFixedWidth(145);
     titleLabel->setWordWrap(false);
     titleLabel->setAlignment(Qt::AlignLeft | Qt::AlignBottom);
     titleLabel->setTextFormat(Qt::RichText);
     titleLabel->setOpenExternalLinks(true);
-    QFont tf = titleLabel->font(); tf.setBold(true); titleLabel->setFont(tf);
     const QString shortTitle =
-        QFontMetrics(titleLabel->font()).elidedText(title, Qt::ElideRight, 159);
+        QFontMetrics(titleLabel->font()).elidedText(title, Qt::ElideRight, 139);
     titleLabel->setToolTip(title);
     titleLabel->setText(sourceUrl.isEmpty()
                             ? shortTitle.toHtmlEscaped()
@@ -2139,25 +1175,19 @@ void MainWindow::addFontPreviewRow(const QString &title, const QString &detail,
                                   .arg(sourceUrl.toHtmlEscaped(), shortTitle.toHtmlEscaped()));
     labels->addWidget(titleLabel);
 
-    const bool dark = QSettings().value(QStringLiteral("ui/style"), QStringLiteral("light")).toString()
-                      == QStringLiteral("dark");
     QString detailHtml = detail.toHtmlEscaped();
     if (!licenseNote.isEmpty()) {
-        const QString noteColor = isDaFont
-            ? (dark ? QStringLiteral("#ff6b6b") : QStringLiteral("#8b1d1d"))
-            : (dark ? QStringLiteral("#aab0bd") : QStringLiteral("#7c8494"));
         detailHtml += QStringLiteral("<br><span style=\"color: %1; %2\">%3</span>")
-                          .arg(noteColor,
+                          .arg(isDaFont ? QStringLiteral("#8b1d1d") : QStringLiteral("#7c8494"),
                                isDaFont ? QStringLiteral("font-weight: 600;") : QString(),
                                licenseNote.toHtmlEscaped());
     }
     if (!detailHtml.isEmpty()) {
         auto *detailLabel = new QLabel(row);
-        detailLabel->setFixedWidth(165);
+        detailLabel->setFixedWidth(145);
         detailLabel->setWordWrap(true);
         detailLabel->setTextFormat(Qt::RichText);
-        detailLabel->setObjectName(QStringLiteral("hintLabel"));
-        QFont df = detailLabel->font(); df.setPointSize(9); detailLabel->setFont(df);
+        detailLabel->setStyleSheet(QStringLiteral("color: #5b6475; font-size: 9pt;"));
         detailLabel->setText(detailHtml);
         if (!licenseNote.isEmpty())
             detailLabel->setToolTip(licenseNote);
@@ -2168,71 +1198,12 @@ void MainWindow::addFontPreviewRow(const QString &title, const QString &detail,
     auto *sampleLabel = new QLabel(row);
     sampleLabel->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     sampleLabel->setMinimumWidth(0);
-    sampleLabel->setObjectName(QStringLiteral("fontSampleLabel"));
     if (sample.isNull()) {
         sampleLabel->setText(tr("Sin muestra"));
     } else {
-        sampleLabel->setFixedSize(sample.width(), sample.height());
         sampleLabel->setPixmap(QPixmap::fromImage(sample));
     }
     layout->addWidget(sampleLabel, 1);
-
-    // Botones de instalación: Instalar + menú de tres puntos con Desinstalar.
-    if (!family.isEmpty()) {
-        auto *buttonBox = new QVBoxLayout();
-        buttonBox->setContentsMargins(0, 0, 0, 0);
-        buttonBox->setSpacing(4);
-
-        auto *installBtn = new QPushButton(tr("Instalar"), row);
-        installBtn->setFixedWidth(74);
-        installBtn->setEnabled(!et::isFontInstalled(family));
-        connect(installBtn, &QPushButton::clicked, this, [this, family, installBtn]() {
-            const QString path = et::findFontFilePath(family);
-            if (path.isEmpty()) {
-                QMessageBox::warning(this, tr("Instalar fuente"),
-                                     tr("No se encontró el archivo de la fuente %1.").arg(family));
-                return;
-            }
-            if (et::installFontToSystem(family, path)) {
-                installBtn->setEnabled(false);
-                statusBar()->showMessage(tr("Fuente %1 instalada.").arg(family), 4000);
-            } else {
-                QMessageBox::warning(this, tr("Instalar fuente"),
-                                     tr("No se pudo instalar %1.").arg(family));
-            }
-        });
-        buttonBox->addWidget(installBtn);
-
-        auto *moreBtn = new QToolButton(row);
-        moreBtn->setText(QStringLiteral("⋯"));
-        moreBtn->setFixedWidth(74);
-        auto *menu = new QMenu(moreBtn);
-        auto *uninstallAction = menu->addAction(tr("Desinstalar"));
-        connect(uninstallAction, &QAction::triggered, this, [this, family, installBtn]() {
-            if (!et::isFontInstalledForUser(family)) {
-                if (et::isFontInstalled(family)) {
-                    QMessageBox::information(this, tr("Desinstalar fuente"),
-                                             tr("%1 está instalada en el sistema y Koma no puede quitarla desde aquí.").arg(family));
-                } else {
-                    QMessageBox::information(this, tr("Desinstalar fuente"),
-                                             tr("%1 no está instalada en este equipo.").arg(family));
-                }
-                return;
-            }
-            if (et::uninstallFontFromSystem(family)) {
-                installBtn->setEnabled(!et::isFontInstalled(family));
-                statusBar()->showMessage(tr("Fuente %1 desinstalada.").arg(family), 4000);
-            } else {
-                QMessageBox::warning(this, tr("Desinstalar fuente"),
-                                     tr("No se pudo desinstalar %1.").arg(family));
-            }
-        });
-        moreBtn->setMenu(menu);
-        moreBtn->setPopupMode(QToolButton::InstantPopup);
-        buttonBox->addWidget(moreBtn);
-
-        layout->addLayout(buttonBox);
-    }
 
     m_fontListLayout->addWidget(row);
     if (m_fontScroll)
@@ -2257,63 +1228,6 @@ void MainWindow::applyDocumentChanged()
     updateWindowTitle();
     m_view->update();
     refreshBlockDetails();
-}
-
-void MainWindow::captureUndoBefore()
-{
-    if (m_undoPendingValid)
-        pushUndo(tr("Cambios"));
-    m_undoPendingDoc = m_document;
-    m_undoPendingSel = currentIndex();
-    m_undoPendingValid = true;
-}
-
-void MainWindow::pushUndo(const QString &label)
-{
-    if (!m_undoPendingValid)
-        return;
-    if (m_undoPendingDoc.toJson() != m_document.toJson()) {
-        m_undoStack->push(new DocSnapshotCommand(this, m_undoPendingDoc, m_undoPendingSel, label));
-    }
-    m_undoPendingValid = false;
-}
-
-void MainWindow::restoreDocument(const et::Document &doc, int selectedIndex)
-{
-    m_document = doc;
-    m_undoPendingValid = false;
-    const int sel = (selectedIndex >= 0 && selectedIndex < m_document.count()) ? selectedIndex : -1;
-    m_view->setSelectedIndex(sel);
-    refreshBlockList(sel);
-    m_view->setSelectedIndex(sel);
-    refreshBlockDetails();
-    updateWindowTitle();
-    m_view->update();
-}
-
-void MainWindow::undo()
-{
-    if (m_undoPendingValid)
-        pushUndo(tr("Cambios"));
-    if (m_undoStack && m_undoStack->canUndo())
-        m_undoStack->undo();
-}
-
-void MainWindow::redo()
-{
-    if (m_undoPendingValid)
-        pushUndo(tr("Cambios"));
-    if (m_undoStack && m_undoStack->canRedo())
-        m_undoStack->redo();
-}
-
-bool MainWindow::eventFilter(QObject *watched, QEvent *event)
-{
-    if ((watched == m_originalEdit || watched == m_translationEdit) && event->type() == QEvent::FocusOut) {
-        if (m_undoPendingValid)
-            pushUndo(tr("Edición de texto"));
-    }
-    return QMainWindow::eventFilter(watched, event);
 }
 
 bool MainWindow::TaskControl::reportProgress(const QString &stage, int step, int total)
@@ -2367,6 +1281,24 @@ void MainWindow::setBusy(bool busy, const QString &message)
         statusBar()->showMessage(message);
     if (!busy)
         m_taskControl.reset();
+}
+
+void MainWindow::toggleFontsPanel(bool visible)
+{
+    QWidget *panel = findChild<QWidget *>(QStringLiteral("fontsPanel"));
+    if (!panel)
+        return;
+    if (panel->isVisible() == visible) {
+        if (visible)
+            suggestFonts();
+        return;
+    }
+    panel->setVisible(visible);
+    if (visible) {
+        if (auto *splitter = findChild<QSplitter *>(QStringLiteral("leftSplitter")))
+            splitter->setSizes({160, 360});
+        suggestFonts();
+    }
 }
 
 void MainWindow::checkBlock(int index)
@@ -2473,8 +1405,6 @@ void MainWindow::openPath(const QString &path)
     }
 
     m_view->setDocument(&m_document);
-    if (m_undoStack) m_undoStack->clear();
-    m_undoPendingValid = false;
     refreshBlockList();
     refreshBlockDetails();
     updateWindowTitle();
@@ -2568,9 +1498,6 @@ void MainWindow::onLanguagesChanged()
     m_document.setSourceLanguage(m_sourceLangCombo->currentData().toString());
     m_document.setTargetLanguage(m_targetLangCombo->currentData().toString());
     updateWindowTitle();
-    // El idioma de destino decide el alfabeto de la búsqueda de estilo; si
-    // cambia, se descartan los equivalentes calculados para el anterior.
-    refreshBlockDetails();
 }
 
 void MainWindow::onBlockSelected(int index)
@@ -2629,7 +1556,6 @@ void MainWindow::onBlockAngleChanged(double angle)
     const et::OrientedBox frame = et::orientedBox(block->rect, block->polygon);
     if (std::abs(frame.angle - angle) < 0.049)
         return;
-    captureUndoBefore();
     m_document.setBlockAngle(index, angle, true);
     updateBlockGeometryLabel();
     m_view->update();
@@ -2638,7 +1564,6 @@ void MainWindow::onBlockAngleChanged(double angle)
                                  .arg(index + 1)
                                  .arg(angle, 0, 'f', 1),
                              4000);
-    pushUndo(tr("Girar bloque"));
 }
 
 void MainWindow::beginAddRegion()
@@ -2651,21 +1576,10 @@ void MainWindow::beginAddRegion()
     statusBar()->showMessage(tr("Arrastra sobre la imagen para crear una región."));
 }
 
-void MainWindow::beginAddLassoRegion()
-{
-    if (!m_document.hasImage()) {
-        statusBar()->showMessage(tr("Abre una imagen antes de añadir regiones."), 4000);
-        return;
-    }
-    m_view->setTool(ImageView::Tool::LassoFreehand);
-    statusBar()->showMessage(tr("Dibuja el contorno del bloque sobre la imagen."));
-}
-
 void MainWindow::onRegionCreated(const QRectF &imageRect)
 {
     // La región manual hereda la escena del bloque seleccionado: si se está
     // trabajando en una escena concreta, no cae en la escena 1 por defecto.
-    captureUndoBefore();
     const et::TextBlock *selectedBlock = m_document.blockAt(currentIndex());
     const int scene = selectedBlock ? selectedBlock->scene : 1;
     const int index = m_document.addBlock(imageRect);
@@ -2674,7 +1588,6 @@ void MainWindow::onRegionCreated(const QRectF &imageRect)
     m_view->setSelectedIndex(index);
     refreshBlockDetails();
     updateWindowTitle();
-    pushUndo(tr("Añadir región"));
 
     const et::TextBlock *block = m_document.blockAt(index);
     if (!block) {
@@ -2686,42 +1599,15 @@ void MainWindow::onRegionCreated(const QRectF &imageRect)
     readRegionText(block->id);
 }
 
-void MainWindow::onPolygonRegionCreated(const QPolygonF &imagePolygon)
-{
-    if (imagePolygon.size() < 3)
-        return;
-    captureUndoBefore();
-    const et::TextBlock *selectedBlock = m_document.blockAt(currentIndex());
-    const int scene = selectedBlock ? selectedBlock->scene : 1;
-    const QRectF bounds = imagePolygon.boundingRect().normalized();
-    const int index = m_document.addBlock(bounds);
-    m_document.setBlockPolygon(index, imagePolygon, true);
-    m_document.setBlockScene(index, scene);
-    refreshBlockList(index);
-    m_view->setSelectedIndex(index);
-    refreshBlockDetails();
-    updateWindowTitle();
-    pushUndo(tr("Añadir región con lazo"));
-
-    const et::TextBlock *block = m_document.blockAt(index);
-    if (!block) {
-        statusBar()->showMessage(tr("Región añadida. Escribe su transcripción."), 4000);
-        m_originalEdit->setFocus();
-        return;
-    }
-    readRegionText(block->id);
-}
-
 void MainWindow::readRegionText(const QString &blockId, bool replace)
 {
     et::IOcrProvider *provider = m_plugins.ocrProvider(m_ocrCombo->currentData().toString());
     const int index = m_document.indexOfBlockId(blockId);
     const et::TextBlock *block = m_document.blockAt(index);
     // Margen corto: el motor necesita unos píxeles libres alrededor del texto.
-    QImage crop = block
+    const QImage crop = block
         ? et::cropBlockRegion(m_document.image(), block->rect, block->polygon, 4)
         : QImage();
-    crop = et::enhanceForOcr(crop, ocrEnhanceImage());
     if (m_busy || !provider || crop.width() < 8 || crop.height() < 8) {
         statusBar()->showMessage(tr("Región añadida. Escribe su transcripción."), 5000);
         m_originalEdit->setFocus();
@@ -2736,7 +1622,6 @@ void MainWindow::readRegionText(const QString &blockId, bool replace)
     m_taskControl = control;
     request.control = control.get();
 
-    captureUndoBefore();
     setBusy(true, tr("Leyendo la región…"));
     std::thread([this, provider, request, blockId, replace, control]() {
         const et::OcrResponse response = provider->detect(request);
@@ -2787,11 +1672,6 @@ int MainWindow::ocrAlternatives() const
     return qBound(1, QSettings().value(QStringLiteral("ocr/alternatives"), 1).toInt(), 3);
 }
 
-bool MainWindow::ocrEnhanceImage() const
-{
-    return QSettings().value(QStringLiteral("ocr/enhanceImage"), true).toBool();
-}
-
 void MainWindow::readBlockForShot(int index)
 {
     if (index >= 0 && m_blockList && index < m_blockList->count())
@@ -2833,7 +1713,6 @@ void MainWindow::splitSelectedBlock()
         splitImage = image.copy(area);
         back = QTransform::fromTranslate(area.x(), area.y());
     }
-    splitImage = et::enhanceForOcr(splitImage, ocrEnhanceImage());
     if (!provider || splitImage.width() < 8 || splitImage.height() < 8) {
         statusBar()->showMessage(tr("La zona del bloque es demasiado pequeña."), 4000);
         return;
@@ -2848,7 +1727,6 @@ void MainWindow::splitSelectedBlock()
     m_taskControl = control;
     request.control = control.get();
 
-    captureUndoBefore();
     setBusy(true, tr("Separando el bloque en líneas…"));
     std::thread([this, provider, request, blockId, back, tilted, control]() {
         et::OcrResponse response = provider->detect(request);
@@ -2879,10 +1757,8 @@ void MainWindow::handleSplitBlock(const et::OcrResponse &response, const QString
 {
     setBusy(false);
     const int index = m_document.indexOfBlockId(blockId);
-    if (index < 0) {
-        pushUndo(tr("Separar bloque"));
+    if (index < 0)
         return;
-    }
 
     QStringList texts;
     for (const et::DetectedRegion &region : response.regions) {
@@ -2891,7 +1767,6 @@ void MainWindow::handleSplitBlock(const et::OcrResponse &response, const QString
     }
     if (!response.ok || texts.size() < 2) {
         statusBar()->showMessage(tr("No se encontraron varias líneas en el bloque."), 6000);
-    pushUndo(tr("Separar bloque"));
         return;
     }
 
@@ -2903,7 +1778,6 @@ void MainWindow::handleSplitBlock(const et::OcrResponse &response, const QString
     for (int i = before; i < m_document.count(); ++i)
         m_document.setBlockScene(i, scene);
     m_document.sortBlocksInReadingOrder();
-    pushUndo(tr("Separar bloque"));
     refreshBlockList();
     m_view->setSelectedIndex(-1);
     refreshBlockDetails();
@@ -2919,15 +1793,12 @@ void MainWindow::handleRegionText(const et::OcrResponse &response, const QString
     if (index < 0)
         return; // La región se borró mientras se leía.
     et::TextBlock *block = m_document.blockAt(index);
-    if (!block) {
-        pushUndo(tr("Leer región"));
+    if (!block)
         return;
-    }
 
     if (response.cancelled) {
         statusBar()->showMessage(tr("Lectura de la región cancelada. Escríbela si hace falta."), 6000);
         m_originalEdit->setFocus();
-        pushUndo(tr("Leer región"));
         return;
     }
 
@@ -2948,14 +1819,12 @@ void MainWindow::handleRegionText(const et::OcrResponse &response, const QString
                                      : response.error,
                                  7000);
         m_originalEdit->setFocus();
-        pushUndo(tr("Leer región"));
         return;
     }
     // Si el usuario escribió mientras se leía, su texto manda, salvo que haya
     // pedido volver a leer el bloque.
     if (!replace && (!block->text.trimmed().isEmpty() || block->textEdited)) {
         statusBar()->showMessage(tr("Texto leído en la región, pero conservaste el tuyo."), 6000);
-        pushUndo(tr("Leer región"));
         return;
     }
 
@@ -2985,7 +1854,6 @@ void MainWindow::handleRegionText(const et::OcrResponse &response, const QString
     refreshBlockList(index);
     refreshBlockDetails();
     updateWindowTitle();
-    pushUndo(tr("Leer región"));
     statusBar()->showMessage(
         tr("Región leída: %n carácter(es). Revisa la transcripción.", "", text.size()), 7000);
     m_originalEdit->setFocus();
@@ -2998,63 +1866,12 @@ void MainWindow::removeSelectedBlock()
         statusBar()->showMessage(tr("Selecciona un bloque para eliminarlo."), 3000);
         return;
     }
-    captureUndoBefore();
     m_document.removeBlock(index);
     const int next = qMin(index, m_document.count() - 1);
     refreshBlockList(next);
     m_view->setSelectedIndex(next);
     refreshBlockDetails();
     updateWindowTitle();
-    pushUndo(tr("Eliminar bloque"));
-}
-
-void MainWindow::mergeWithNextBlock()
-{
-    if (m_busy) {
-        statusBar()->showMessage(tr("Espera a que termine el trabajo en curso."), 4000);
-        return;
-    }
-    const int index = currentIndex();
-    if (index < 0 || index + 1 >= m_document.count()) {
-        statusBar()->showMessage(tr("Selecciona un bloque con otro debajo para unirlos."), 4000);
-        return;
-    }
-    et::TextBlock *a = m_document.blockAt(index);
-    const et::TextBlock *b = m_document.blockAt(index + 1);
-    if (!a || !b)
-        return;
-    captureUndoBefore();
-    const QRectF mergedRect = a->rect.united(b->rect);
-    QString mergedText = a->text;
-    if (!b->text.trimmed().isEmpty()) {
-        if (!mergedText.trimmed().isEmpty())
-            mergedText += QLatin1Char('\n');
-        mergedText += b->text;
-    }
-    QString mergedTranslation = a->translation;
-    if (!b->translation.trimmed().isEmpty()) {
-        if (!mergedTranslation.trimmed().isEmpty())
-            mergedTranslation += QLatin1Char('\n');
-        mergedTranslation += b->translation;
-    }
-    const int mergedScene = qMin(a->scene, b->scene);
-    const double mergedConfidence = qMax(a->confidence, b->confidence);
-
-    m_document.setBlockRect(index, mergedRect, true);
-    m_document.setBlockText(index, mergedText, true);
-    m_document.setBlockScene(index, mergedScene);
-    if (!mergedTranslation.trimmed().isEmpty())
-        m_document.setBlockTranslation(index, mergedTranslation, false);
-    if (et::TextBlock *updated = m_document.blockAt(index))
-        updated->confidence = mergedConfidence;
-
-    m_document.removeBlock(index + 1);
-    refreshBlockList(index);
-    m_view->setSelectedIndex(index);
-    refreshBlockDetails();
-    updateWindowTitle();
-    statusBar()->showMessage(tr("Bloques unidos."), 3000);
-    pushUndo(tr("Unir bloques"));
 }
 
 void MainWindow::moveBlockUp()
@@ -3074,7 +1891,6 @@ void MainWindow::moveSelectedBlock(int delta)
         statusBar()->showMessage(tr("Selecciona un bloque para cambiar su orden."), 3000);
         return;
     }
-    captureUndoBefore();
     const int target = index + delta;
     if (!m_document.moveBlock(index, target)) {
         statusBar()->showMessage(delta < 0 ? tr("El bloque ya es el primero.")
@@ -3090,7 +1906,6 @@ void MainWindow::moveSelectedBlock(int delta)
                                  .arg(index + 1)
                                  .arg(target + 1),
                              4000);
-    pushUndo(tr("Mover bloque"));
 }
 
 void MainWindow::toggleReviewed()
@@ -3099,14 +1914,12 @@ void MainWindow::toggleReviewed()
     et::TextBlock *block = m_document.blockAt(index);
     if (!block)
         return;
-    captureUndoBefore();
     const et::BlockStatus next =
         block->status == et::BlockStatus::Reviewed ? et::BlockStatus::Pending : et::BlockStatus::Reviewed;
     m_document.setBlockStatus(index, next);
     refreshBlockList(index);
     refreshBlockDetails();
     updateWindowTitle();
-    pushUndo(tr("Cambiar estado"));
 }
 
 void MainWindow::newSceneForSelectedBlock()
@@ -3116,7 +1929,6 @@ void MainWindow::newSceneForSelectedBlock()
         statusBar()->showMessage(tr("Selecciona un bloque para asignarle una escena."), 3000);
         return;
     }
-    captureUndoBefore();
     const int scene = m_document.maxScene() + 1;
     m_document.setBlockScene(index, scene);
     refreshBlockList(index);
@@ -3127,7 +1939,6 @@ void MainWindow::newSceneForSelectedBlock()
             .arg(index + 1)
             .arg(scene),
         5000);
-    pushUndo(tr("Nueva escena"));
 }
 
 void MainWindow::onBlockSceneChanged(int scene)
@@ -3138,12 +1949,10 @@ void MainWindow::onBlockSceneChanged(int scene)
     const et::TextBlock *block = m_document.blockAt(index);
     if (!block || block->scene == scene)
         return;
-    captureUndoBefore();
     m_document.setBlockScene(index, scene);
     refreshBlockList(index);
     updateWindowTitle();
     statusBar()->showMessage(tr("Bloque %1 en la escena %2.").arg(index + 1).arg(scene), 4000);
-    pushUndo(tr("Cambiar escena"));
 }
 
 void MainWindow::onOriginalEdited()
@@ -3153,11 +1962,6 @@ void MainWindow::onOriginalEdited()
     const int index = currentIndex();
     if (index < 0)
         return;
-    if (!m_undoPendingValid) {
-        m_undoPendingDoc = m_document;
-        m_undoPendingSel = currentIndex();
-        m_undoPendingValid = true;
-    }
     m_document.setBlockText(index, m_originalEdit->toPlainText(), true);
     const et::TextBlock *block = m_document.blockAt(index);
     if (block && m_translationEdit->toPlainText() != block->translation) {
@@ -3177,22 +1981,9 @@ void MainWindow::onTranslationEdited()
     const int index = currentIndex();
     if (index < 0)
         return;
-    if (!m_undoPendingValid) {
-        m_undoPendingDoc = m_document;
-        m_undoPendingSel = currentIndex();
-        m_undoPendingValid = true;
-    }
     m_document.setBlockTranslation(index, m_translationEdit->toPlainText(), true);
     refreshBlockList(index);
     updateWindowTitle();
-    // Los equivalentes de estilo se muestran con la traducción como texto de
-    // prueba: si la traducción cambia, dejan de valer y se vuelven a pedir.
-    if (m_crossBlockIndex == index && !m_crossFonts.isEmpty()) {
-        m_crossFonts.clear();
-        m_crossBlockIndex = -1;
-        m_crossPreviewText.clear();
-        refreshBlockDetails();
-    }
 }
 
 QVariantMap MainWindow::translationConfig(et::ITranslationProvider *provider) const
@@ -3204,17 +1995,11 @@ QVariantMap MainWindow::translationConfig(et::ITranslationProvider *provider) co
 
     QSettings settings;
     QVariantMap config;
-    if (provider->defaultConfig().contains(QStringLiteral("endpoint"))) {
-        const QString defaultEndpoint =
-            provider->defaultConfig().value(QStringLiteral("endpoint")).toString();
-        config.insert(QStringLiteral("endpoint"),
-                      settings.value(QStringLiteral("translation/endpoint"),
-                                     defaultEndpoint.isEmpty()
-                                         ? QStringLiteral("http://localhost:5000")
-                                         : defaultEndpoint).toString());
-        config.insert(QStringLiteral("apiKey"),
-                      et::secure::loadSecret(QStringLiteral("translation/apiKey")));
-    }
+    config.insert(QStringLiteral("endpoint"),
+                  settings.value(QStringLiteral("translation/endpoint"),
+                                 QStringLiteral("http://localhost:5000")).toString());
+    config.insert(QStringLiteral("apiKey"),
+                  et::secure::loadSecret(QStringLiteral("translation/apiKey")));
     return config;
 }
 
@@ -3236,17 +2021,12 @@ void MainWindow::runDetection()
     auto control = std::make_shared<TaskControl>(this);
     m_taskControl = control;
     et::OcrRequest request;
-    // La imagen completa va tal cual: el motor ya ajusta cada recorte a su
-    // tinta y prueba su propia mejora si hace falta. El auto-contraste, el
-    // desenfoque y la nitidez sobre toda la página borraban letras pequeñas
-    // (rótulos y signos finos) antes de detectarlas.
     request.image = m_document.image();
     request.language = ocrLanguage();
     request.alternatives = ocrAlternatives();
     request.control = control.get();
     const QString providerId = provider->id();
 
-    captureUndoBefore();
     setBusy(true, tr("Detectando regiones de texto…"));
     std::thread([this, provider, request, providerId, control]() {
         const et::OcrResponse response = provider->detect(request);
@@ -3261,13 +2041,11 @@ void MainWindow::handleDetection(const et::OcrResponse &response, const QString 
     setBusy(false);
     if (response.cancelled) {
         statusBar()->showMessage(tr("Detección cancelada. El documento no se modificó."), 6000);
-    pushUndo(tr("Detectar texto"));
         return;
     }
     if (!response.ok) {
         QMessageBox::warning(this, tr("No se pudo detectar texto"), response.error);
         statusBar()->showMessage(tr("Detección fallida."), 6000);
-    pushUndo(tr("Detectar texto"));
         return;
     }
 
@@ -3280,7 +2058,6 @@ void MainWindow::handleDetection(const et::OcrResponse &response, const QString 
     m_view->setSelectedIndex(-1);
     refreshBlockDetails();
     updateWindowTitle();
-    pushUndo(tr("Detectar texto"));
 
     QString message = tr("%1 regiones, %2 bloques nuevos. Revisa y transcribe.")
                           .arg(grouped.size())
@@ -3366,7 +2143,6 @@ void MainWindow::startTranslation(bool onlySelected)
         for (const auto &item : request.items)
             m_pendingTranslationTexts.insert(item.first, item.second);
 
-    captureUndoBefore();
     setBusy(true, tr("Traduciendo %n bloque(s)…", "", totalItems));
     std::thread([this, provider, requests, control]() {
         et::TranslationResponse combined;
@@ -3408,7 +2184,6 @@ void MainWindow::handleTranslation(const et::TranslationResponse &response)
 
     if (response.cancelled) {
         statusBar()->showMessage(tr("Traducción cancelada. No se aplicó ningún texto."), 6000);
-    pushUndo(tr("Traducir"));
         return;
     }
     if (!response.ok) {
@@ -3416,15 +2191,13 @@ void MainWindow::handleTranslation(const et::TranslationResponse &response)
                              response.error + QStringLiteral("\n\n")
                                  + tr("Los textos ya corregidos se conservan."));
         statusBar()->showMessage(tr("Traducción fallida."), 6000);
-    pushUndo(tr("Traducir"));
         return;
     }
     const et::TranslationApplyResult result =
-        m_document.applyTranslations(response.translations, requestedTexts, true);
+        m_document.applyTranslations(response.translations, requestedTexts);
     refreshBlockList(currentIndex());
     refreshBlockDetails();
     updateWindowTitle();
-    pushUndo(tr("Traducir"));
 
     QString message = tr("%1 bloque(s) traducidos. Revisa y corrige.").arg(result.applied);
     if (result.keptEdited > 0) {
@@ -3453,6 +2226,10 @@ void MainWindow::suggestFonts()
             panel->setVisible(true);
             if (auto *splitter = findChild<QSplitter *>(QStringLiteral("leftSplitter")))
                 splitter->setSizes({160, 360});
+            if (m_fontsDockAction && !m_fontsDockAction->isChecked()) {
+                const QSignalBlocker blocker(m_fontsDockAction);
+                m_fontsDockAction->setChecked(true);
+            }
         }
     }
     const int index = currentIndex();
@@ -3615,113 +2392,6 @@ void MainWindow::handleFontMatch(int blockIndex, const et::FontMatchResponse &re
                 .arg(qRound(response.candidates.first().score * 100.0)),
             9000);
     }
-}
-
-void MainWindow::suggestCrossScriptFonts()
-{
-    if (m_busy) {
-        statusBar()->showMessage(tr("Espera a que termine el trabajo en curso para buscar tipografías."),
-                                 4000);
-        return;
-    }
-    // Igual que la sugerencia normal, muestra el panel de tipografías.
-    if (QWidget *panel = findChild<QWidget *>(QStringLiteral("fontsPanel"))) {
-        if (!panel->isVisible()) {
-            panel->setVisible(true);
-            if (auto *splitter = findChild<QSplitter *>(QStringLiteral("leftSplitter")))
-                splitter->setSizes({160, 360});
-        }
-    }
-    const int index = currentIndex();
-    const et::TextBlock *block = m_document.blockAt(index);
-    if (!block) {
-        statusBar()->showMessage(tr("Selecciona un bloque para buscar un equivalente de estilo."), 4000);
-        if (m_fontsLabel)
-            m_fontsLabel->setText(tr("Selecciona un bloque para buscar un equivalente de estilo."));
-        return;
-    }
-    if (m_plugins.fontMatchers().isEmpty()) {
-        QMessageBox::warning(this, tr("Sin comparador"),
-                             tr("No hay ningún comparador tipográfico cargado."));
-        return;
-    }
-    // El abecedario de las candidatas es el del idioma de destino elegido.
-    const QString target = (m_targetLangCombo && m_targetLangCombo->count() > 0)
-        ? m_targetLangCombo->currentData().toString()
-        : m_document.targetLanguage();
-    if (!isLatinLanguage(target)) {
-        const QString message = tr("Elige un idioma de destino con alfabeto latino (español, inglés, francés…) para buscar un equivalente de estilo.");
-        statusBar()->showMessage(message, 6000);
-        if (m_fontsLabel)
-            m_fontsLabel->setText(message);
-        return;
-    }
-    const QImage blockCrop =
-        et::cropBlockRegion(m_document.image(), block->rect, block->polygon, 4);
-    if (blockCrop.isNull() || blockCrop.width() < 8 || blockCrop.height() < 8) {
-        statusBar()->showMessage(tr("La región no es válida."), 4000);
-        return;
-    }
-    const bool verticalBlock = block->vertical;
-    const QString previewText = crossPreviewTextForBlock(*block, target);
-
-    if (!m_fontLibraryApplied) {
-        statusBar()->showMessage(tr("Leyendo tu carpeta de tipografías…"));
-        QCoreApplication::processEvents();
-        applyFontLibrary(false);
-    }
-
-    auto control = std::make_shared<TaskControl>(this);
-    m_taskControl = control;
-    et::IFontMatcher *matcher = m_plugins.fontMatchers().first();
-    setBusy(true, tr("Comparando estilo con fuentes en alfabeto latino…"));
-    std::thread([this, matcher, index, control, blockCrop, verticalBlock, target, previewText]() {
-        et::FontMatchRequest request;
-        request.crop = blockCrop;
-        request.vertical = verticalBlock;
-        request.crossScript = true;
-        request.targetLanguage = target;
-        request.targetText = previewText;
-        request.control = control.get();
-        const et::FontMatchResponse response = matcher->match(request);
-        QMetaObject::invokeMethod(
-            this, [this, response, index, previewText]() {
-                handleCrossScriptFonts(index, response, previewText);
-            },
-            Qt::QueuedConnection);
-    }).detach();
-}
-
-void MainWindow::handleCrossScriptFonts(int blockIndex, const et::FontMatchResponse &response,
-                                        const QString &previewText)
-{
-    setBusy(false);
-    if (response.cancelled) {
-        statusBar()->showMessage(tr("Búsqueda de estilo cancelada."), 5000);
-        return;
-    }
-    if (!response.ok) {
-        QMessageBox::warning(this, tr("No se pudo comparar el estilo"), response.error);
-        return;
-    }
-    if (blockIndex != currentIndex())
-        return;
-    m_crossFonts = response.candidates;
-    m_crossBlockIndex = blockIndex;
-    m_crossPreviewText = previewText;
-    refreshBlockDetails();
-    if (m_crossFonts.isEmpty()) {
-        if (m_fontsLabel)
-            m_fontsLabel->setText(tr("No hay fuentes latinas con esos glifos y un estilo parecido."));
-        statusBar()->showMessage(tr("Sin equivalentes de estilo para este recorte."), 6000);
-        return;
-    }
-    statusBar()->showMessage(
-        tr("%1 equivalentes de estilo. El más cercano es %2 (%3 % de parecido); no es la fuente original.")
-            .arg(m_crossFonts.size())
-            .arg(m_crossFonts.first().family.section(QStringLiteral(" — "), 0, 0))
-            .arg(qRound(m_crossFonts.first().score * 100.0)),
-        10000);
 }
 
 void MainWindow::searchOnlineFonts()
@@ -3943,17 +2613,7 @@ void MainWindow::applySettings(const SettingsDialog &dialog)
     QSettings settings;
     const QString previousLanguage =
         settings.value(QStringLiteral("ui/language"), QStringLiteral("en")).toString();
-    const QString previousStyle =
-        settings.value(QStringLiteral("ui/style"), QStringLiteral("light")).toString();
     settings.setValue(QStringLiteral("ui/language"), dialog.uiLanguage());
-    settings.setValue(QStringLiteral("ui/style"), dialog.uiStyle());
-    if (previousStyle != dialog.uiStyle()) {
-        const QString sheet = appStyleSheet(dialog.uiStyle());
-        if (auto *app = qobject_cast<QApplication *>(QCoreApplication::instance()))
-            app->setStyleSheet(sheet);
-        setStyleSheet(sheet);
-        refreshToolIcons();
-    }
     settings.setValue(QStringLiteral("translation/provider"), dialog.translationProvider());
     const int providerIndex = m_translationCombo->findData(dialog.translationProvider());
     if (providerIndex >= 0)
@@ -3970,8 +2630,6 @@ void MainWindow::applySettings(const SettingsDialog &dialog)
     settings.setValue(QStringLiteral("export/provider"), dialog.exportProvider());
     settings.setValue(QStringLiteral("ocr/language"), dialog.ocrLanguage());
     settings.setValue(QStringLiteral("ocr/alternatives"), dialog.ocrAlternatives());
-    settings.setValue(QStringLiteral("ocr/enhanceImage"), dialog.ocrEnhanceImage());
-    settings.setValue(QStringLiteral("ocr/confidenceThreshold"), dialog.ocrConfidenceThreshold());
     settings.setValue(QStringLiteral("translation/source"), dialog.sourceLanguage());
     settings.setValue(QStringLiteral("translation/target"), dialog.targetLanguage());
     selectCombo(m_ocrCombo, dialog.ocrProvider());
@@ -3985,7 +2643,6 @@ void MainWindow::applySettings(const SettingsDialog &dialog)
     const int previousFontResults = et::fontResultLimit();
     et::setFontResultLimit(dialog.fontResultLimit());
     et::setEnabledFontProviders(dialog.fontProviders());
-    et::setOnlineOnlyFonts(dialog.onlineOnlyFonts());
     // La lista de sitios cambió: la próxima búsqueda vuelve a intentarlo.
     m_onlineFontsTried = false;
     if (!et::secure::saveSecret(QStringLiteral("translation/apiKey"), dialog.apiKey())) {
@@ -4040,10 +2697,6 @@ void MainWindow::closeEvent(QCloseEvent *event)
     if (!maybeSave()) {
         event->ignore();
         return;
-    }
-    {
-        QSettings settings;
-        settings.setValue(QStringLiteral("ui/windowGeometry"), saveGeometry());
     }
     event->accept();
 }

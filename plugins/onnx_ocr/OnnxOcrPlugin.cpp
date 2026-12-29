@@ -18,7 +18,6 @@
 #include <cmath>
 #include <cstdio>
 #include <thread>
-#include <utility>
 #include <vector>
 
 namespace et {
@@ -30,7 +29,7 @@ constexpr double kMinimumConfidence = 0.35;
 
 /// Se incrementa cuando cambia el pipeline (baldosas, umbrales, heurísticas de
 /// espacios): invalida las entradas de caché guardadas por una versión anterior.
-constexpr int kPipelineVersion = 27;
+constexpr int kPipelineVersion = 25;
 
 /// El modelo inglés solo se usa para afinar puntuación sobre una línea ya
 /// legible. Con confianza baja inventa texto en dibujos (leía "STONP" al 61 %
@@ -408,10 +407,7 @@ QRect textCropRect(const QImage &image, const QRect &box)
     if (aspect >= 3.5) {
         // Línea horizontal normal: la caja del detector es más fina que la
         // letra y el margen generoso de siempre conserva signos y acentos.
-        if (box.height() <= 20)
-            padX = padY = std::clamp(std::max(4, box.height()), 4, 240);
-        else
-            padX = padY = std::clamp(std::max(4, box.height() / 4), 4, 15);
+        padX = padY = std::clamp(std::max(4, box.height()), 4, 240);
     } else {
         padX = std::clamp(int(std::lround(std::min(box.height() * 0.5,
                                                    box.width() * 0.15))),
@@ -1138,7 +1134,7 @@ QVector<QRect> splitStackedLines(const QImage &image, const QRect &box)
 
     // Tinta por fila. Una fila vacía dentro de una línea no cuenta (acento de
     // una mayúscula, hueco entre el punto y la i); tres seguidas sí separan.
-    const int minimumInk = std::max(5, gray.width() / 5);
+    const int minimumInk = std::max(2, gray.width() / 40);
     QVector<QPair<int, int>> bands;
     int bandTop = -1;
     int bandBottom = -1;
@@ -1251,10 +1247,10 @@ QRect columnCropRect(const QImage &image, const QRect &box)
 
     // Tramo de tinta más cercano al centro de la caja. Con dos columnas dentro
     // de la ventana se queda con la del centro, no con la union de las dos.
-    // Un hueco de 1-2 columnas con algo de tinta en cada una (la raya fina de
-    // un glifo, como en «いけ、») no separa dos columnas: se une antes de elegir
-    // el tramo. Un pasillo blanco de verdad sí las separa.
-    std::vector<std::pair<int, int>> runs;
+    const int center = std::clamp(box.center().x() - window.left(), 0, crop.width() - 1);
+    int bestStart = -1;
+    int bestEnd = -1;
+    int bestDistance = crop.width() + 1;
     for (int x = 0; x < crop.width();) {
         if (ink.at(x) < 2) {
             ++x;
@@ -1263,34 +1259,7 @@ QRect columnCropRect(const QImage &image, const QRect &box)
         const int start = x;
         while (x < crop.width() && ink.at(x) >= 2)
             ++x;
-        runs.emplace_back(start, x - 1);
-    }
-    for (std::size_t index = 0; index + 1 < runs.size();) {
-        const int gapStart = runs[index].second + 1;
-        const int gapEnd = runs[index + 1].first - 1;
-        const int gap = gapEnd - gapStart + 1;
-        const int mergedWidth = runs[index + 1].second - runs[index].first + 1;
-        // Solo se une si el tramo resultante cabe en la caja (con un margen
-        // corto): dos columnas vecinas que se tocan no se funden.
-        bool join = gap >= 1 && gap <= 2 && mergedWidth <= box.width() + 2;
-        for (int x = gapStart; join && x <= gapEnd; ++x) {
-            if (ink.at(x) < 1)
-                join = false;
-        }
-        if (join) {
-            runs[index].second = runs[index + 1].second;
-            runs.erase(runs.begin() + static_cast<std::ptrdiff_t>(index + 1));
-        } else {
-            ++index;
-        }
-    }
-    const int center = std::clamp(box.center().x() - window.left(), 0, crop.width() - 1);
-    int bestStart = -1;
-    int bestEnd = -1;
-    int bestDistance = crop.width() + 1;
-    for (const auto &run : runs) {
-        const int start = run.first;
-        const int end = run.second;
+        const int end = x - 1;
         const int distance = center < start ? start - center : (center > end ? center - end : 0);
         if (distance < bestDistance) {
             bestDistance = distance;
@@ -1455,55 +1424,6 @@ QPolygonF tiltedPolygon(const QRectF &rect, double degrees)
     QPolygonF quad;
     quad << transform.map(rect.topLeft()) << transform.map(rect.topRight())
          << transform.map(rect.bottomRight()) << transform.map(rect.bottomLeft());
-    return quad;
-}
-
-/// Cuadrilátero ajustado a la tinta de una línea ladeada. La caja del
-/// detector es axis-aligned y, con inclinación, es mucho más alta que la
-/// línea y pisa las vecinas. Se recorta una franja paralela al texto, se
-/// endereza, se ajusta a sus filas de tinta y se devuelve el cuadrilátero en
-/// coordenadas de la imagen. Devuelve vacío si no hay una lectura fiable.
-QPolygonF fittedLineQuad(const QImage &image, const QRectF &box, double degrees,
-                         QRectF *bounds)
-{
-    if (std::abs(degrees) < 1.0 || box.isEmpty())
-        return QPolygonF();
-    const double radians = degrees * M_PI / 180.0;
-    const double c = std::abs(std::cos(radians));
-    const double s = std::abs(std::sin(radians));
-    const double det = c * c - s * s;
-    double length = 0.0;
-    double thickness = 0.0;
-    if (det > 0.15) {
-        length = (box.width() * c - box.height() * s) / det;
-        thickness = (box.height() * c - box.width() * s) / det;
-    }
-    if (length < 8.0 || thickness < 4.0) {
-        length = std::max(box.width(), box.height());
-        thickness = std::min(box.width(), box.height());
-    }
-    const double marginX = std::clamp(box.height() * 0.12, 4.0, 24.0);
-    const double marginY = std::clamp(box.height() * 0.25, 8.0, 44.0);
-    const double stripLength = std::max(16.0, length + 2.0 * marginX);
-    const double stripThickness = std::max(16.0, thickness + 2.0 * marginY);
-    const QPolygonF strip =
-        et::orientedQuad(box.center(), stripLength, stripThickness, degrees);
-    QImage turned = et::cropBlockRegion(image, box, strip, 0);
-    if (turned.isNull())
-        return QPolygonF();
-    const QRect trimmed = textCropRect(turned, turned.rect());
-    if (trimmed.width() < 4 || trimmed.height() < 4)
-        return QPolygonF();
-    const et::OrientedBox frame{box.center(), double(turned.width()),
-                                double(turned.height()), degrees};
-    const QTransform back = et::deskewedToImageTransform(turned, frame);
-    QPolygonF quad;
-    quad << back.map(QPointF(trimmed.topLeft()))
-         << back.map(QPointF(trimmed.topRight()))
-         << back.map(QPointF(trimmed.bottomRight()))
-         << back.map(QPointF(trimmed.bottomLeft()));
-    if (bounds)
-        *bounds = quad.boundingRect().intersected(QRectF(image.rect()));
     return quad;
 }
 
@@ -2765,21 +2685,15 @@ OcrResponse OnnxOcrPlugin::detect(const OcrRequest &request)
         // descontarlo hacía perder columnas cortas ("何？", "この空間") o el
         // final de una columna ("くーん!!") que el detector directo partió en
         // trozos apilados.
-        // Una mancha mucho mayor que la columna (el SFX enorme que queda al
-        // lado del globo) tampoco la tapa: la mancha no es la misma línea vista
-        // al revés, y su solape borraba todas las columnas del globo. Solo
-        // cuenta una caja de tamaño parecido al de la columna.
-        const double area = box.width() * box.height();
         double covered = 0.0;
         for (const QRectF &other : boxes) {
             if (other.height() > other.width() * 0.8)
-                continue;
-            if (area > 0.0 && other.width() * other.height() > area * 4.0)
                 continue;
             const QRectF shared = other.intersected(box);
             if (!shared.isEmpty())
                 covered += shared.width() * shared.height();
         }
+        const double area = box.width() * box.height();
         if (area > 0.0 && covered > area * 0.7)
             continue;
         // La caja es más ancha que la columna: se ajusta a la tinta del tramo
@@ -3125,69 +3039,6 @@ OcrResponse OnnxOcrPlugin::detect(const OcrRequest &request)
                 && alt.recognition.confidence > reading.recognition.confidence + 0.04)
                 reading = alt;
         }
-        // Columna vertical estrecha: el suavizado de Qt emborrona los trazos
-        // y el modelo pierde kana pequeños y rayas (たねケンを, やるじん,
-        // ハブネク。). Se reintenta con reescalado Lanczos, con y sin margen
-        // blanco, y se acepta solo si añade glifos sin bajar la confianza más
-        // de 0,10.
-        if (line.vertical && line.crop.height() >= 6 && line.crop.height() <= 28
-            && reading.recognition.ok && containsCjk(reading.recognition.text)
-            && !containsHangul(reading.recognition.text)) {
-            // La raya de vocal larga no cuenta como glifo nuevo: añadir una
-            // «ー» donde no toca (ハンテル → ハンテール) no es una mejora.
-            const auto withoutLongVowel = [](const QString &value) {
-                QString out;
-                for (const QChar ch : value) {
-                    if (ch != QChar(0x30FC) && ch != QLatin1Char('-'))
-                        out.append(ch);
-                }
-                return out;
-            };
-            const int baseCjk = countCjkChars(withoutLongVowel(reading.recognition.text));
-            const int baseCjkAll = countCjkChars(reading.recognition.text);
-            Recognition bestRetry;
-            bool hasRetry = false;
-            const QImage padded = withWhiteMargin(line.crop, 0.12);
-            const QVector<QImage> variants{
-                padded,
-                et::lanczosResample(padded, int(std::lround(padded.width() * 1.5)),
-                                    int(std::lround(padded.height() * 1.5)))};
-            for (const QImage &variant : variants) {
-                const Recognition retry = m_recognizer.recognizeLanczos(variant, 48);
-                const QString retryText = retry.text.trimmed();
-                if (qEnvironmentVariableIsSet("ET_OCR_DEBUG"))
-                    fprintf(stderr, "OCRLANCZOS try %dx%d [%s] %.2f base=[%s] %.2f\n",
-                            variant.width(), variant.height(), qUtf8Printable(retryText),
-                            retry.confidence, qUtf8Printable(reading.recognition.text),
-                            reading.recognition.confidence);
-                if (!retry.ok || retryText.isEmpty() || !containsCjk(retryText)
-                    || containsHangul(retryText))
-                    continue;
-                if (countCjkChars(withoutLongVowel(retryText)) <= baseCjk
-                    || countCjkChars(retryText) < baseCjkAll)
-                    continue;
-                if (retry.confidence < reading.recognition.confidence - 0.10)
-                    continue;
-                if (!hasRetry
-                    || countCjkChars(retryText) > countCjkChars(bestRetry.text)
-                    || (countCjkChars(retryText) == countCjkChars(bestRetry.text)
-                        && retry.confidence > bestRetry.confidence)) {
-                    bestRetry = retry;
-                    bestRetry.text = retryText;
-                    hasRetry = true;
-                }
-            }
-            if (hasRetry) {
-                if (qEnvironmentVariableIsSet("ET_OCR_DEBUG"))
-                    fprintf(stderr, "OCRLANCZOS [%s] %.2f -> [%s] %.2f\n",
-                            qUtf8Printable(reading.recognition.text),
-                            reading.recognition.confidence, qUtf8Printable(bestRetry.text),
-                            bestRetry.confidence);
-                reading.recognition = bestRetry;
-                reading.engine = &m_recognizer;
-                reading.height = 48;
-            }
-        }
         readings[index] = reading;
     };
     if (pendingLines >= 6 && workers > 1) {
@@ -3239,7 +3090,7 @@ OcrResponse OnnxOcrPlugin::detect(const OcrRequest &request)
                                  && countLetters(directText) >= 4
                                  && cropRect.width() > cropRect.height() * 1.3;
         const double tilt = targets.at(boxIndex).angle;
-        if (!vertical && std::abs(tilt) >= 1.0
+        if (!vertical && std::abs(tilt) >= 5.0
             && (directText.isEmpty() || joinedWords
                 || reading.recognition.confidence < 0.85)) {
             const int directLetters = countLetters(directText);
@@ -3626,11 +3477,7 @@ OcrResponse OnnxOcrPlugin::detect(const OcrRequest &request)
             continue;
         // Marca diminuta de dos caracteres («cY»): ruido del dibujo. Los
         // rótulos pequeños de verdad (cuerpo 17-20 px) tienen más letras.
-        // Dos cifras seguras («60») son un número real, no una marca.
-        const bool smallTwoDigits = letters == 0 && digits == 2
-            && recognition.confidence >= 0.9 && cropRect.height() <= 22;
-        if (letters + digits <= 2 && cropRect.height() <= 18 && cropRect.width() <= 48
-            && !smallTwoDigits)
+        if (letters + digits <= 2 && cropRect.height() <= 18 && cropRect.width() <= 48)
             continue;
 
         // Otras lecturas de la misma línea para que el usuario elija. Solo se
@@ -3663,20 +3510,9 @@ OcrResponse OnnxOcrPlugin::detect(const OcrRequest &request)
 
         DetectedRegion region;
         region.rect = QRectF(cropRect).intersected(QRectF(imageBounds));
-        // El polígono sigue la inclinación y la tinta real de la línea: una
-        // caja recta sobre texto ladeado deja esquinas fuera del globo y pisa
-        // la línea vecina.
-        QRectF fittedBounds;
-        const QPolygonF fitted = vertical
-                                     ? QPolygonF()
-                                     : fittedLineQuad(request.image, targets.at(boxIndex).rect,
-                                                      tilt, &fittedBounds);
-        if (!fitted.isEmpty() && fittedBounds.isValid()) {
-            region.polygon = fitted;
-            region.rect = fittedBounds;
-        } else {
-            region.polygon = tiltedPolygon(region.rect, vertical ? 0.0 : tilt);
-        }
+        // El polígono sigue la inclinación de la línea: una caja recta sobre
+        // texto ladeado deja esquinas fuera del globo.
+        region.polygon = tiltedPolygon(region.rect, vertical ? 0.0 : tilt);
         region.text = text;
         region.alternatives = alternatives;
         region.confidence = recognition.confidence;
@@ -3706,12 +3542,6 @@ OcrResponse OnnxOcrPlugin::detect(const OcrRequest &request)
                 // horizontal que el detector directo dejó encima; al revés, el
                 // fragmento sobra dentro de la columna.
                 if (innerVertical && !outerVertical)
-                    continue;
-                // Un número suelto («60») dentro de la caja de un SFX vertical
-                // no es un trozo de la columna: es un dato aparte y se queda.
-                if (!innerVertical && outerVertical
-                    && countLetters(response.regions.at(i).text) == 0
-                    && countDigits(response.regions.at(i).text) >= 1)
                     continue;
                 response.regions.remove(i);
                 break;

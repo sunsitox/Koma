@@ -1,5 +1,4 @@
 #include "SettingsDialog.h"
-#include "MainWindow.h"
 
 #include "OnlineFonts.h"
 #include "core/SecureStore.h"
@@ -30,7 +29,7 @@ QLabel *note(const QString &text, QWidget *parent)
 {
     auto *label = new QLabel(text, parent);
     label->setWordWrap(true);
-    label->setObjectName(QStringLiteral("hintLabel"));
+    label->setStyleSheet(QStringLiteral("color: #5b6475;"));
     return label;
 }
 
@@ -38,14 +37,10 @@ QLabel *note(const QString &text, QWidget *parent)
 /// fuentes no cabe entera y antes estiraba el diálogo fuera de la pantalla.
 QScrollArea *scrollable(QWidget *page, QWidget *parent)
 {
-    page->setObjectName(QStringLiteral("scrollPage"));
-    page->setAttribute(Qt::WA_StyledBackground, true);
     auto *area = new QScrollArea(parent);
     area->setWidgetResizable(true);
     area->setFrameShape(QFrame::NoFrame);
     area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    area->setAttribute(Qt::WA_StyledBackground, true);
-    area->viewport()->setAttribute(Qt::WA_StyledBackground, true);
     area->setWidget(page);
     return area;
 }
@@ -77,17 +72,9 @@ SettingsDialog::SettingsDialog(QWidget *parent,
     m_language->setCurrentIndex(m_language->findData(savedLang) >= 0
                                     ? m_language->findData(savedLang) : 0);
 
-    m_style = new QComboBox(this);
-    m_style->addItem(tr("Claro"), QStringLiteral("light"));
-    m_style->addItem(tr("Oscuro"), QStringLiteral("dark"));
-    const QString savedStyle = settings.value(QStringLiteral("ui/style"), QStringLiteral("light")).toString();
-    m_style->setCurrentIndex(m_style->findData(savedStyle) >= 0
-                                 ? m_style->findData(savedStyle) : 0);
-
     // --- Pestaña General: idioma y servidor de traducción.
     auto *languageForm = new QFormLayout;
     languageForm->addRow(tr("Language / Idioma:"), m_language);
-    languageForm->addRow(tr("Estilo:"), m_style);
     auto *languageBox = new QGroupBox(tr("Language / Idioma"), this);
     languageBox->setLayout(languageForm);
     languageBox->layout()->addWidget(
@@ -146,24 +133,12 @@ SettingsDialog::SettingsDialog(QWidget *parent,
         m_translationProvider->addItem(provider->displayName(), provider->id());
         m_translationProvider->setItemData(m_translationProvider->count() - 1,
             provider->defaultConfig().contains(QStringLiteral("endpoint")), Qt::UserRole + 1);
-        m_translationProvider->setItemData(m_translationProvider->count() - 1,
-            provider->defaultConfig().value(QStringLiteral("endpoint")).toString(), Qt::UserRole + 3);
     }
     const QString selected = currentProvider.isEmpty()
         ? settings.value(QStringLiteral("translation/provider")).toString() : currentProvider;
     const int selectedIndex = m_translationProvider->findData(selected);
     if (selectedIndex >= 0)
         m_translationProvider->setCurrentIndex(selectedIndex);
-    if (!settings.contains(QStringLiteral("translation/endpoint"))) {
-        for (auto *provider : providers) {
-            if (provider->id() == selected) {
-                const QString ep = provider->defaultConfig().value(QStringLiteral("endpoint")).toString();
-                if (!ep.isEmpty())
-                    m_endpoint->setText(ep);
-                break;
-            }
-        }
-    }
 
     auto *translationForm = new QFormLayout;
     translationForm->addRow(tr("Motor de traducción:"), m_translationProvider);
@@ -171,21 +146,6 @@ SettingsDialog::SettingsDialog(QWidget *parent,
     translationForm->addRow(tr("Clave de API:"), m_apiKey);
     const auto updateServerFields = [this, translationForm] {
         const bool usesServer = m_translationProvider->currentData(Qt::UserRole + 1).toBool();
-        const QString defaultEndpoint =
-            m_translationProvider->currentData(Qt::UserRole + 3).toString();
-        // Si el campo está vacío o coincide con el valor por defecto de otro
-        // motor, se rellena con el del motor seleccionado.
-        const QString current = m_endpoint->text().trimmed();
-        bool replace = current.isEmpty();
-        for (int i = 0; i < m_translationProvider->count(); ++i) {
-            const QString other = m_translationProvider->itemData(i, Qt::UserRole + 3).toString();
-            if (!other.isEmpty() && current == other) {
-                replace = true;
-                break;
-            }
-        }
-        if (replace && !defaultEndpoint.isEmpty())
-            m_endpoint->setText(defaultEndpoint);
         m_endpoint->setVisible(usesServer);
         m_apiKey->setVisible(usesServer);
         translationForm->labelForField(m_endpoint)->setVisible(usesServer);
@@ -197,7 +157,7 @@ SettingsDialog::SettingsDialog(QWidget *parent,
     auto *translationBox = new QGroupBox(tr("Traducción"), this);
     translationBox->setLayout(translationForm);
     translationBox->layout()->addWidget(
-        note(tr("El texto reconocido se envía al servidor configurado; la imagen nunca se envía."), this));
+        note(tr("El texto reconocido se envía al servidor de traducción; la imagen nunca se envía."), this));
 
     auto *providersBox = new QGroupBox(tr("Proveedores"), this);
     auto *providersForm = new QFormLayout(providersBox);
@@ -205,11 +165,8 @@ SettingsDialog::SettingsDialog(QWidget *parent,
     providersForm->addRow(tr("Exportación:"), m_exporter);
     providersForm->addRow(tr("Idioma del OCR:"), m_ocrLanguage);
     providersForm->addRow(tr("Opciones por línea:"), m_ocrAlternatives);
-
-    m_enhanceOcrCheck = new QCheckBox(tr("Mejorar imagen antes del OCR"), this);
-    m_enhanceOcrCheck->setChecked(QSettings().value(QStringLiteral("ocr/enhanceImage"), true).toBool());
-    m_enhanceOcrCheck->setToolTip(tr("Aplica auto-contraste, nitidez, corrección de gamma y ampliación en regiones pequeñas antes de enviar la imagen al motor OCR."));
-    providersForm->addRow(tr("Mejora de imagen:"), m_enhanceOcrCheck);
+    providersForm->addRow(tr("Origen:"), m_sourceLanguage);
+    providersForm->addRow(tr("Destino:"), m_targetLanguage);
     providersBox->layout()->addWidget(
         note(tr("Se aplican al pulsar Aplicar o Aceptar. El motor de traducción se elige "
                 "en la barra de la ventana principal."), this));
@@ -218,48 +175,12 @@ SettingsDialog::SettingsDialog(QWidget *parent,
                 "2 o 3 añaden lecturas alternativas de cada línea para elegir en la transcripción "
                 "y cuestan más tiempo de proceso."), this));
 
-    // --- Pestaña General: solo idioma de la interfaz.
     auto *generalPage = new QWidget(this);
     auto *generalLayout = new QVBoxLayout(generalPage);
     generalLayout->addWidget(languageBox);
+    generalLayout->addWidget(providersBox);
+    generalLayout->addWidget(translationBox);
     generalLayout->addStretch(1);
-
-    // --- Pestaña OCR: motor, idioma, alternativas y umbral de confianza.
-    m_confidenceThreshold = new QSpinBox(this);
-    m_confidenceThreshold->setObjectName(QStringLiteral("settingsConfidence"));
-    m_confidenceThreshold->setRange(0, 100);
-    m_confidenceThreshold->setValue(settings.value(QStringLiteral("ocr/confidenceThreshold"), 0).toInt());
-    m_confidenceThreshold->setSuffix(QStringLiteral(" %"));
-    auto *confidenceBox = new QGroupBox(tr("Umbral de confianza"), this);
-    auto *confidenceForm = new QFormLayout(confidenceBox);
-    confidenceForm->addRow(tr("Ocultar bloques por debajo de:"), m_confidenceThreshold);
-    confidenceBox->layout()->addWidget(
-        note(tr("Los bloques con confianza menor se ocultan de la lista pero no se borran. 0 = mostrar todos."), this));
-
-    // Proveedores OCR: se quita origen/destino (van a Traducción).
-    auto *ocrPage = new QWidget(this);
-    auto *ocrLayout = new QVBoxLayout(ocrPage);
-    ocrLayout->addWidget(providersBox);
-    ocrLayout->addWidget(confidenceBox);
-    ocrLayout->addStretch(1);
-
-    // --- Pestaña Traducción: motor, servidor, idiomas origen/destino.
-    auto *translationPage = new QWidget(this);
-    auto *translationLayout = new QVBoxLayout(translationPage);
-    translationLayout->addWidget(translationBox);
-    // Origen y destino en la pestaña de traducción.
-    auto *languagesBox = new QGroupBox(tr("Idiomas"), this);
-    auto *languagesForm = new QFormLayout(languagesBox);
-    languagesForm->addRow(tr("Origen:"), m_sourceLanguage);
-    languagesForm->addRow(tr("Destino:"), m_targetLanguage);
-    translationLayout->addWidget(languagesBox);
-    translationLayout->addStretch(1);
-
-    // --- Pestaña Avanzado: reservada para depuración y rendimiento.
-    auto *advancedPage = new QWidget(this);
-    auto *advancedLayout = new QVBoxLayout(advancedPage);
-    advancedLayout->addWidget(note(tr("Opciones avanzadas (depuración, rendimiento, exportación) se añadirán aquí."), this));
-    advancedLayout->addStretch(1);
 
     // --- Pestaña Tipografías: carpeta propia y sitios que se consultan.
     m_fontFolder = new QLineEdit(settings.value(QStringLiteral("fonts/libraryDirs")).toString(), this);
@@ -295,73 +216,24 @@ SettingsDialog::SettingsDialog(QWidget *parent,
 
     const QStringList active = et::enabledFontProviders();
     auto *sourcesBox = new QGroupBox(tr("Sitios de tipografías en línea"), this);
-    auto *sourcesLayout = new QVBoxLayout(sourcesBox);
-    auto *sourcesGrid = new QGridLayout;
-    sourcesGrid->setHorizontalSpacing(12);
-    sourcesGrid->setVerticalSpacing(8);
-    sourcesGrid->setColumnStretch(1, 1);
+    auto *sourcesGrid = new QGridLayout(sourcesBox);
     int row = 0;
     for (const et::FontProvider &provider : et::fontProviders()) {
         auto *check = new QCheckBox(provider.name, sourcesBox);
         check->setChecked(active.contains(provider.id));
         check->setProperty("providerId", provider.id);
-        check->setToolTip(provider.license);
-        check->setMinimumWidth(150);
         m_providerChecks.append(check);
-        auto *licenseLabel = new QLabel(provider.license, sourcesBox);
-        licenseLabel->setObjectName(QStringLiteral("hintLabel"));
-        QFont lf = licenseLabel->font(); lf.setPointSize(9); licenseLabel->setFont(lf);
-        licenseLabel->setWordWrap(true);
         sourcesGrid->addWidget(check, row, 0);
-        sourcesGrid->addWidget(licenseLabel, row, 1);
+        sourcesGrid->addWidget(note(provider.license, sourcesBox), row, 1);
         ++row;
     }
+    sourcesGrid->setColumnStretch(1, 1);
+    sourcesGrid->setVerticalSpacing(6);
     sourcesGrid->setRowMinimumHeight(row, 8);
-    sourcesLayout->addLayout(sourcesGrid);
-
-    // Botones rápidos para marcar o desmarcar todos los sitios de un golpe.
-    auto *toggleRow = new QHBoxLayout;
-    auto *selectAll = new QPushButton(tr("Marcar todos"), sourcesBox);
-    auto *selectNone = new QPushButton(tr("Desmarcar todos"), sourcesBox);
-    auto *countLabel = new QLabel(sourcesBox);
-    countLabel->setObjectName(QStringLiteral("hintLabel"));
-    QFont cf = countLabel->font(); cf.setPointSize(9); countLabel->setFont(cf);
-    const auto updateCount = [this, countLabel] {
-        int n = 0;
-        for (QCheckBox *check : m_providerChecks)
-            if (check->isChecked())
-                ++n;
-        countLabel->setText(tr("%1 de %2 activos").arg(n).arg(m_providerChecks.size()));
-    };
-    for (QCheckBox *check : m_providerChecks)
-        connect(check, &QCheckBox::toggled, this, [updateCount](bool) { updateCount(); });
-    connect(selectAll, &QPushButton::clicked, this, [this, updateCount] {
-        for (QCheckBox *check : m_providerChecks)
-            check->setChecked(true);
-        updateCount();
-    });
-    connect(selectNone, &QPushButton::clicked, this, [this, updateCount] {
-        for (QCheckBox *check : m_providerChecks)
-            check->setChecked(false);
-        updateCount();
-    });
-    updateCount();
-    toggleRow->addWidget(selectAll);
-    toggleRow->addWidget(selectNone);
-    toggleRow->addStretch(1);
-    toggleRow->addWidget(countLabel);
-    sourcesLayout->addLayout(toggleRow);
-    sourcesLayout->addWidget(
+    sourcesBox->layout()->addWidget(
         note(tr("Solo se consultan los sitios marcados. Desmarcar uno acelera la búsqueda y evita "
                 "licencias que no quieras. Si no hay ninguno marcado, la búsqueda en línea no se hace."),
              this));
-
-    m_onlineOnlyCheck = new QCheckBox(tr("Mostrar fuentes del dispositivo (instaladas en el sistema)"), sourcesBox);
-    m_onlineOnlyCheck->setObjectName(QStringLiteral("settingsOnlineOnly"));
-    m_onlineOnlyCheck->setChecked(!et::onlineOnlyFonts());
-    m_onlineOnlyCheck->setToolTip(tr("Cuando está activo, el comparador usa también las fuentes instaladas "
-                                    "en el sistema. Si se desactiva, solo se usan las fuentes en línea."));
-    sourcesLayout->addWidget(m_onlineOnlyCheck);
 
     auto *resultsBox = new QGroupBox(tr("Resultados del comparador"), this);
     auto *resultsForm = new QFormLayout(resultsBox);
@@ -369,8 +241,6 @@ SettingsDialog::SettingsDialog(QWidget *parent,
     m_fontResultLimit->setObjectName(QStringLiteral("settingsFontResultLimit"));
     m_fontResultLimit->setRange(et::kDefaultFontResultLimit, et::kMaxFontResultLimit);
     m_fontResultLimit->setValue(et::fontResultLimit());
-    m_fontResultLimit->setSuffix(tr(" resultados"));
-    m_fontResultLimit->setMinimumWidth(90);
     resultsForm->addRow(tr("Cantidad de resultados:"), m_fontResultLimit);
     resultsBox->layout()->addWidget(
         note(tr("Se muestran solo los mejores resultados del comparador. De fábrica son 5; "
@@ -386,10 +256,7 @@ SettingsDialog::SettingsDialog(QWidget *parent,
 
     auto *tabs = new QTabWidget(this);
     tabs->addTab(scrollable(generalPage, this), tr("General"));
-    tabs->addTab(scrollable(ocrPage, this), tr("OCR"));
-    tabs->addTab(scrollable(translationPage, this), tr("Traducción"));
     tabs->addTab(scrollable(fontsPage, this), tr("Tipografías"));
-    tabs->addTab(scrollable(advancedPage, this), tr("Avanzado"));
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     buttons->button(QDialogButtonBox::Ok)->setText(tr("Aceptar"));
@@ -409,25 +276,7 @@ SettingsDialog::SettingsDialog(QWidget *parent,
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
     m_applyNote = new QLabel(this);
-    m_applyNote->setObjectName(QStringLiteral("hintLabel"));
-    // El color del aviso de "Cambios aplicados" se adapta al tema actual.
-    const QString initialStyle = QSettings().value(QStringLiteral("ui/style"),
-                                                    QStringLiteral("light")).toString();
-    m_applyNote->setStyleSheet(initialStyle == QStringLiteral("dark")
-                                  ? QStringLiteral("color: #66bb6a;")
-                                  : QStringLiteral("color: #2e7d32;"));
-
-    // El diálogo usa el mismo estilo global que la ventana principal, para que
-    // no se vea en blanco cuando la app está en modo oscuro.
-    setStyleSheet(komaAppStyleSheet(initialStyle));
-    connect(m_style, &QComboBox::currentIndexChanged, this, [this] {
-        const QString style = m_style->currentData().toString();
-        setStyleSheet(komaAppStyleSheet(style));
-        if (m_applyNote)
-            m_applyNote->setStyleSheet(style == QStringLiteral("dark")
-                                          ? QStringLiteral("color: #66bb6a;")
-                                          : QStringLiteral("color: #2e7d32;"));
-    });
+    m_applyNote->setStyleSheet(QStringLiteral("color: #2e7d32;"));
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(12, 12, 12, 12);
@@ -490,11 +339,6 @@ QString SettingsDialog::uiLanguage() const
     return m_language ? m_language->currentData().toString() : QStringLiteral("en");
 }
 
-QString SettingsDialog::uiStyle() const
-{
-    return m_style ? m_style->currentData().toString() : QStringLiteral("light");
-}
-
 QStringList SettingsDialog::fontDirectories() const
 {
     QStringList directories;
@@ -516,22 +360,7 @@ QStringList SettingsDialog::fontProviders() const
     return ids;
 }
 
-int SettingsDialog::ocrConfidenceThreshold() const
-{
-    return m_confidenceThreshold ? m_confidenceThreshold->value() : 0;
-}
-
 int SettingsDialog::fontResultLimit() const
 {
     return m_fontResultLimit ? m_fontResultLimit->value() : et::kDefaultFontResultLimit;
-}
-
-bool SettingsDialog::ocrEnhanceImage() const
-{
-    return m_enhanceOcrCheck ? m_enhanceOcrCheck->isChecked() : true;
-}
-
-bool SettingsDialog::onlineOnlyFonts() const
-{
-    return m_onlineOnlyCheck ? !m_onlineOnlyCheck->isChecked() : et::onlineOnlyFonts();
 }

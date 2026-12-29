@@ -27,10 +27,6 @@ public:
     QString displayName() const override { return tr("Catálogo de cómic + fuentes instaladas"); }
 
     FontMatchResponse match(const FontMatchRequest &request) override;
-    /// Estilo entre alfabetos: mide grosor, variación del trazo y contraste
-    /// vertical/horizontal del recorte y lo compara con una muestra latina de
-    /// cada fuente. La búsqueda normal de glifos no cambia.
-    FontMatchResponse matchAcrossScripts(const FontMatchRequest &request);
 
     bool setExtraFontDirectories(const QStringList &directories, QString *error) override;
     QStringList extraFontDirectories() const override { return m_extraDirs; }
@@ -41,9 +37,6 @@ public:
 
 private:
     void clearExtraFonts();
-    /// Origen y licencia de una candidata, igual para la búsqueda normal y la
-    /// de estilo entre alfabetos.
-    void assignProvenance(FontCandidate *candidate, const QString &family) const;
 
     /// Lo que un estilo da para un texto concreto: proporción y nodos de
     /// contorno. Depende del texto, no del recorte, así que se guarda en disco

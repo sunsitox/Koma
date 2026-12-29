@@ -804,8 +804,6 @@ QVector<QRectF> DetEngine::detectFull(const QImage &image, QVector<double> *angl
     // que la zona se vuelve a detectar con un umbral más alto, que separa el
     // texto del fondo. Sin esto se leía una línea por globo y las demás se
     // perdían (medido con las páginas de prueba).
-    // También se intenta partir bloques altos que parecen varios párrafos/líneas
-    // unidos; solo se acepta la partición si produce 2 o más cajas.
     {
         QVector<QRectF> separated;
         QVector<double> separatedAngles;
@@ -814,62 +812,30 @@ QVector<QRectF> DetEngine::detectFull(const QImage &image, QVector<double> *angl
             const QRectF &box = boxes.at(index);
             const double area = box.width() * box.height();
             const double pageArea = static_cast<double>(image.width()) * image.height();
-            const bool hugeBlob = box.height() > image.height() * 0.3 || area > pageArea * 0.4;
-            // Bloque que puede contener varias líneas fusionadas (incluye párrafos
-            // anchos). Solo se acepta el corte si produce 2+ cajas apiladas.
-            const bool tallBlock = !hugeBlob
-                                   && box.height() > 55.0
-                                   && box.width() > 40.0;
-            if (!hugeBlob && !tallBlock) {
+            const bool blob = box.height() > image.height() * 0.3 || area > pageArea * 0.4;
+            if (!blob) {
                 separated.append(box);
                 separatedAngles.append(boxAngles.value(index, 0.0));
                 continue;
             }
+            foundBlob = true;
             const QRect region = box.toAlignedRect().intersected(image.rect());
-            if (region.width() < 32 || region.height() < 16) {
-                separated.append(box);
-                separatedAngles.append(boxAngles.value(index, 0.0));
+            if (region.width() < 32 || region.height() < 16)
                 continue;
-            }
             const QImage crop = image.copy(region);
             QVector<QRectF> inner;
             QVector<double> innerAngles;
             const int side = std::max(crop.width(), crop.height());
-            for (const double threshold : {0.45, 0.6, 0.75}) {
+            for (const double threshold : {0.5, 0.7}) {
                 inner = detectTiles(crop, side, &innerAngles, threshold);
                 if (inner.size() >= 2)
                     break;
             }
-            bool acceptSplit = inner.size() >= 2;
-            if (acceptSplit && !hugeBlob) {
-                // Evita partir una sola línea grande en trozos horizontales.
-                double minCy = 1e9;
-                double maxCy = -1e9;
-                QVector<double> innerHeights;
-                innerHeights.reserve(inner.size());
-                for (const QRectF &r : inner) {
-                    minCy = std::min(minCy, r.center().y());
-                    maxCy = std::max(maxCy, r.center().y());
-                    innerHeights.append(r.height());
-                }
-                std::sort(innerHeights.begin(), innerHeights.end());
-                const double medH = innerHeights.at(innerHeights.size() / 2);
-                // Acepta solo si hay separación vertical real (varias líneas).
-                acceptSplit = (maxCy - minCy) > std::max(8.0, medH * 0.8)
-                              && box.height() > medH * 1.6;
-            }
-            if (acceptSplit) {
-                foundBlob = true;
-                for (int i = 0; i < inner.size(); ++i) {
-                    QRectF line = inner.at(i);
-                    line.translate(region.topLeft());
-                    separated.append(line);
-                    separatedAngles.append(innerAngles.value(i, 0.0));
-                }
-            } else {
-                // No se pudo partir: conservar la caja original.
-                separated.append(box);
-                separatedAngles.append(boxAngles.value(index, 0.0));
+            for (int i = 0; i < inner.size(); ++i) {
+                QRectF line = inner.at(i);
+                line.translate(region.topLeft());
+                separated.append(line);
+                separatedAngles.append(innerAngles.value(i, 0.0));
             }
         }
         if (foundBlob) {

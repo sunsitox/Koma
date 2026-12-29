@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(Koma VERSION 0.3.0 LANGUAGES CXX)
+project(Koma VERSION 0.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -111,7 +111,6 @@ editortrad_add_plugin(plugin_onnx_ocr
         plugins/onnx_ocr/RecEngine.cpp
         plugins/onnx_ocr/DetEngine.h
         plugins/onnx_ocr/DetEngine.cpp
-        plugins/onnx_ocr/LightFill.h
         plugins/onnx_ocr/OnnxRuntime.h
         plugins/onnx_ocr/OnnxRuntime.cpp
         plugins/onnx_ocr/OcrCacheKey.h
@@ -142,8 +141,6 @@ qt_add_executable(editor-trad
     assets/app.qrc
     src/app/main.cpp
     src/app/MainWindow.cpp
-    src/app/FontInstallWin.cpp
-    src/app/FontInstallWin.h
     src/app/MainWindow.h
     src/app/ImageView.cpp
     src/app/ImageView.h
@@ -278,19 +275,6 @@ foreach(ET_OPTIONAL_DICT ppocrv5_dict ppocrv5_korean_dict ppocrv5_eslav_dict)
     endif()
 endforeach()
 
-# Léxicos de palabras frecuentes (japonés, coreano y chino) versionados en el
-# proyecto: el OCR los usa para elegir entre lecturas alternativas del modelo.
-foreach(ET_LEXICON lexicon_ja lexicon_ko lexicon_zh kanji_ja)
-    if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/plugins/onnx_ocr/data/${ET_LEXICON}.txt)
-        add_custom_target(editortrad_${ET_LEXICON}_asset ALL
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                ${CMAKE_CURRENT_SOURCE_DIR}/plugins/onnx_ocr/data/${ET_LEXICON}.txt
-                ${CMAKE_BINARY_DIR}/models/${ET_LEXICON}.txt
-            COMMENT "Copiando léxico ${ET_LEXICON}")
-        add_dependencies(editortrad_ocr_assets editortrad_${ET_LEXICON}_asset)
-    endif()
-endforeach()
-
 # Despliegue de las DLL de Qt junto al ejecutable, para que funcione desde build/.
 if(WIN32)
     get_filename_component(ET_QT_BIN "${ET_QT_PLUGINS}/../bin" ABSOLUTE)
@@ -335,28 +319,6 @@ if(WIN32 AND ET_WINDEPLOYQT)
 endif()
 # El test pasa por un script que ejecuta la suite y publica su salida: así el
 # ctest enseña cada caso y el total, y comprueba que el total dice 0 fallos.
-add_executable(test_menubar tests/test_menubar.cpp
-    src/app/MainWindow.cpp
-    src/app/FontInstallWin.cpp
-    src/app/ImageView.cpp
-    src/app/SettingsDialog.cpp
-    src/app/OnlineFonts.cpp
-    assets/app.qrc
-)
-target_include_directories(test_menubar PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/plugins/onnx_ocr)
-target_link_libraries(test_menubar PRIVATE editortrad_core Qt6::Test Qt6::Widgets Qt6::Network Qt6::CorePrivate)
-target_compile_definitions(test_menubar PRIVATE ET_PLUGIN_DIR="${PLUGIN_OUTPUT_DIR}")
-add_dependencies(test_menubar plugin_txt_exporter plugin_region_segmenter plugin_onnx_ocr
-    plugin_libretranslate plugin_google_translate plugin_deepl plugin_edge_translate
-    plugin_font_matcher editortrad_ocr_assets)
-if(WIN32 AND ET_WINDEPLOYQT)
-    add_custom_command(TARGET test_menubar POST_BUILD
-        COMMAND "${ET_WINDEPLOYQT}" --release --no-translations --no-system-d3d-compiler
-            "$<TARGET_FILE:test_menubar>"
-        COMMENT "Desplegando DLL de Qt para test_menubar")
-endif()
-add_test(NAME menubar_click COMMAND $<TARGET_FILE:test_menubar>)
-
 add_test(NAME core COMMAND ${CMAKE_COMMAND}
     -DTEST_EXE=$<TARGET_FILE:test_core>
     -DKOMA_EXE=$<TARGET_FILE:editor-trad>

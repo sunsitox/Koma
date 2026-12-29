@@ -2,7 +2,6 @@
 
 #include <QComboBox>
 #include <QMainWindow>
-#include <QUndoStack>
 #include <QVariantMap>
 #include <atomic>
 #include <memory>
@@ -16,7 +15,6 @@ class QLabel;
 class QListWidget;
 class QProgressBar;
 class QPushButton;
-class QDockWidget;
 class QScrollArea;
 class QSpinBox;
 class QTextEdit;
@@ -28,13 +26,12 @@ class SettingsDialog;
 
 /// Look de toda la app (ventana y diálogos). Se aplica en `main()` para que
 /// los ajustes y los avisos usen los mismos colores y tamaños que la ventana.
-QString komaAppStyleSheet(const QString &style = QStringLiteral("light"));
+QString komaAppStyleSheet();
 
 class MainWindow : public QMainWindow
 {
     Q_OBJECT
 public:
-    friend class DocSnapshotCommand;
     explicit MainWindow(QWidget *parent = nullptr);
 
     /// Abre una imagen o un proyecto desde la línea de comandos.
@@ -85,7 +82,6 @@ protected:
     void dragEnterEvent(QDragEnterEvent *event) override;
     void dragMoveEvent(QDragMoveEvent *event) override;
     void dropEvent(QDropEvent *event) override;
-    bool eventFilter(QObject *watched, QEvent *event) override;
 
 private slots:
     void openImage();
@@ -98,15 +94,12 @@ private slots:
     void translateAll();
     void translateSelected();
     void suggestFonts();
+    void toggleFontsPanel(bool visible);
     void cancelCurrentWork();
     void beginAddRegion();
-    void beginAddLassoRegion();
     void removeSelectedBlock();
     /// Separa un bloque en una línea por bloque, volviendo a leer su zona.
     void splitSelectedBlock();
-    void mergeWithNextBlock();
-    void undo();
-    void redo();
     void moveBlockUp();
     void moveBlockDown();
     void toggleReviewed();
@@ -121,7 +114,6 @@ private slots:
     void onBlockGeometryChanged(int index);
     void onBlockAngleChanged(double angle);
     void onRegionCreated(const QRectF &imageRect);
-    void onPolygonRegionCreated(const QPolygonF &imagePolygon);
     void onBlockListSelectionChanged();
     void onOriginalEdited();
     void onTranslationEdited();
@@ -131,10 +123,6 @@ private:
     void buildActions();
     void buildMenus();
     void buildUi();
-    /// Icono de herramienta o panel, coloreado según el estilo guardado.
-    QIcon makeToolIcon(const QString &kind) const;
-    /// Regenera los iconos de herramientas/paneles tras un cambio de estilo.
-    void refreshToolIcons();
     void loadPlugins();
     void refreshProviderCombos();
     /// Rellena origen y destino con los idiomas del proveedor de traducción
@@ -146,9 +134,6 @@ private:
     void updateWindowTitle();
     void setBusy(bool busy, const QString &message = QString());
     void applyDocumentChanged();
-    void captureUndoBefore();
-    void pushUndo(const QString &label);
-    void restoreDocument(const et::Document &doc, int selectedIndex);
     /// Control que comparte con los plugins: cancelación cooperativa y progreso.
     class TaskControl : public et::TaskControl
     {
@@ -173,8 +158,6 @@ private:
     QString ocrLanguage() const;
     /// Lecturas por línea que se piden al OCR (1, 2 o 3), guardadas en Ajustes.
     int ocrAlternatives() const;
-    /// Mejora la imagen antes de enviarla al OCR (ajuste opcional).
-    bool ocrEnhanceImage() const;
     /// Lee con el OCR el contenido de un bloque, enderezando su recorte según
     /// la inclinación. `replace` sustituye el texto que ya tenga el bloque.
     void readRegionText(const QString &blockId, bool replace = false);
@@ -183,12 +166,6 @@ private:
     void rereadSelectedBlock();
     void handleTranslation(const et::TranslationResponse &response);
     void handleFontMatch(int blockIndex, const et::FontMatchResponse &response);
-    /// Busca fuentes del alfabeto de destino con un estilo parecido al recorte.
-    /// Es una opción aparte, a petición del usuario: la búsqueda normal de
-    /// glifos no cambia.
-    void suggestCrossScriptFonts();
-    void handleCrossScriptFonts(int blockIndex, const et::FontMatchResponse &response,
-                                const QString &previewText);
     bool maybeSave();
     void startTranslation(bool onlySelected);
     void moveSelectedBlock(int delta);
@@ -201,10 +178,8 @@ private:
     /// Recibe lo que dejó la descarga en su hilo y vuelve a comparar.
     void handleOnlineFonts(int available, int downloaded, const QString &error);
     void clearFontPreviewRows();
-    void addFontSectionLabel(const QString &text);
     void addFontPreviewRow(const QString &title, const QString &detail, const QImage &sample,
-                           const QString &sourceUrl, const QString &licenseNote = QString(),
-                           const QString &family = QString());
+                           const QString &sourceUrl, const QString &licenseNote = QString());
     QString lastDirectory() const;
     void rememberDirectory(const QString &path);
 
@@ -212,7 +187,6 @@ private:
     et::PluginManager m_plugins;
 
     ImageView *m_view = nullptr;
-    QAction *m_constrainAction = nullptr;
     QListWidget *m_blockList = nullptr;
     QTextEdit *m_originalEdit = nullptr;
     QWidget *m_alternativesBox = nullptr;
@@ -221,21 +195,12 @@ private:
     QLabel *m_coordsLabel = nullptr;
     QDoubleSpinBox *m_angleSpin = nullptr;
     QSpinBox *m_sceneSpin = nullptr;
+    QAction *m_fontsDockAction = nullptr;
     QLabel *m_fontsLabel = nullptr;
     QScrollArea *m_fontScroll = nullptr;
     QWidget *m_fontList = nullptr;
-    QDockWidget *m_blocksDock = nullptr;
-    QDockWidget *m_detailsDock = nullptr;
-    QDockWidget *m_fontsDock = nullptr;
-    QDockWidget *m_toolsDock = nullptr;
-    QByteArray m_defaultDockState;
     QVBoxLayout *m_fontListLayout = nullptr;
     QStringList m_fontRows;
-    /// Equivalentes de estilo en otro abecedario del bloque actual: no se
-    /// guardan en el documento, se calculan solo cuando se piden.
-    QVector<et::FontCandidate> m_crossFonts;
-    int m_crossBlockIndex = -1;
-    QString m_crossPreviewText;
     bool m_fontLibraryApplied = false;
     bool m_onlineFontsTried = false;
     bool m_onlineFontsRunning = false;
@@ -251,17 +216,9 @@ private:
     std::shared_ptr<TaskControl> m_taskControl;
 
     QAction *m_addRegionAction = nullptr;
-    QAction *m_addLassoAction = nullptr;
     QAction *m_readRegionAction = nullptr;
     QAction *m_removeBlockAction = nullptr;
     QAction *m_splitBlockAction = nullptr;
-    QAction *m_mergeNextAction = nullptr;
-    QAction *m_undoAction = nullptr;
-    QAction *m_redoAction = nullptr;
-    QUndoStack *m_undoStack = nullptr;
-    et::Document m_undoPendingDoc;
-    int m_undoPendingSel = -1;
-    bool m_undoPendingValid = false;
     QAction *m_moveUpAction = nullptr;
     QAction *m_moveDownAction = nullptr;
     QAction *m_reviewAction = nullptr;

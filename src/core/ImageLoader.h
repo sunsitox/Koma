@@ -25,10 +25,4 @@ QImage cropBlockRegion(const QImage &source, const QRectF &rect, const QPolygonF
 /// recorte devuelto por cropBlockRegion a coordenadas de la imagen original.
 QTransform deskewedToImageTransform(const QImage &deskewed, const OrientedBox &box);
 
-/// Mejora una imagen recortada antes de enviarla al OCR: denoise suave,
-/// auto-contraste, corrección de gamma, ampliación 2× en regiones pequeñas y
-/// nitidez. Si `enabled` es false, devuelve la imagen original sin cambios.
-/// No toca el preproceso del plugin.
-QImage enhanceForOcr(const QImage &source, bool enabled = true);
-
 } // namespace et

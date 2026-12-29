@@ -6,17 +6,6 @@
 #include <cmath>
 
 namespace et {
-namespace {
-
-/// Cuadrilátero o rectángulo cerrado de cinco puntos. Un contorno con más
-/// vértices (bloque en escalones) no tiene una inclinación única que leer.
-bool isQuadShape(const QPolygonF &polygon)
-{
-    return polygon.size() == 4
-           || (polygon.size() == 5 && polygon.first() == polygon.last());
-}
-
-} // namespace
 
 QString blockStatusToString(BlockStatus status)
 {
@@ -172,8 +161,6 @@ double polygonAngleDegrees(const QPolygonF &polygon)
 {
     if (polygon.size() < 2)
         return 0.0;
-    if (polygon.size() >= 4 && !isQuadShape(polygon))
-        return 0.0;
     const int count = std::min(4, static_cast<int>(polygon.size()));
     auto edgeAngle = [&polygon](int from, int to) {
         const QPointF edge = polygon.at(to) - polygon.at(from);
@@ -244,7 +231,7 @@ OrientedBox orientedBox(const QRectF &fallbackRect, const QPolygonF &polygon)
 {
     OrientedBox box;
     const QRectF rect = fallbackRect.normalized();
-    if (polygon.size() < 4 || !isQuadShape(polygon)) {
+    if (polygon.size() < 4) {
         box.center = rect.center();
         box.width = rect.width();
         box.height = rect.height();

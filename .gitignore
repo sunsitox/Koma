@@ -11,9 +11,6 @@ dist/
 /letras edicion manga-comics/
 /letras edicion manga*/
 
-# Copia interna de prueba (no se distribuye)
-/Build XP/
-
 # Entorno y editores
 .env
 .env.*

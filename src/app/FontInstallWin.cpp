@@ -199,6 +199,7 @@ QString findFontFilePath(const QString &family)
     addBundled(QDir(appDir).filePath(QStringLiteral("..")));
     addBundled(QDir(appDir).filePath(QStringLiteral("../..")));
     addBundled(QDir::currentPath());
+    addBundled(QDir::current().filePath(QStringLiteral("Build XP")));
     if (!searchDirs.contains(QStringLiteral("licenses/fonts"), Qt::CaseInsensitive))
         searchDirs.append(QStringLiteral("licenses/fonts"));
     for (const QString &dir : searchDirs) {

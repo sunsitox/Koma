@@ -4,10 +4,5 @@
     <file>app-icon.svg</file>
     <file>kofi.png</file>
     <file>kofi-icon.png</file>
-    <file>lasso-polygon.svg</file>
-    <file>spin-up-light.png</file>
-    <file>spin-down-light.png</file>
-    <file>spin-up-dark.png</file>
-    <file>spin-down-dark.png</file>
   </qresource>
 </RCC>

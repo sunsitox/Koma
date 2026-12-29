@@ -14,8 +14,6 @@
 #include <QHash>
 #include <QSet>
 #include <QFontDatabase>
-#include <QFontInfo>
-#include <QMutex>
 #include <QFontMetricsF>
 #include <QImage>
 #include <QPainter>
@@ -2261,1033 +2259,6 @@ bool decodeHit(const QByteArray &blob, HitRecord *record)
 
 } // namespace
 
-// ---------------------------------------------------- estilo entre alfabetos
-//
-// Un ideograma no se parece a una «A»: la comparación entre alfabetos no
-// puede usar la forma de las letras. Se comparan medidas de estilo que se
-// calculan igual en el recorte y en una muestra latina de cada fuente
-// candidata: grosor del trazo respecto al alto de letra, variación del grosor
-// (pincel, mano, serifa), contraste entre trazos verticales y horizontales
-// (serifa frente a sans), proporción de esquinas marcadas (serifa/pincel
-// frente a sans limpia y redondeada) y alineación de los trazos con los ejes
-// (imprenta frente a script). Solo se ejecuta cuando la interfaz lo pide.
-
-constexpr double kStyleRef = 64.0;           ///< Alto de letra de la máscara normalizada.
-constexpr double kCrossWeightScale = 1.50;   ///< Trazo CJK por alto de glifo frente a latín.
-constexpr double kCrossWeightSpread = 0.48;  ///< Tolerancia en logaritmo natural.
-constexpr double kCrossVariationSpread = 0.55;
-constexpr double kCrossDirectionSpread = 0.50;
-constexpr double kCrossCornerBias = 0.015;   ///< Sesgo de esquinas entre ideograma y letra.
-constexpr double kCrossCornerSpread = 0.60;
-constexpr double kCrossAxisSpread = 0.22;
-const QString kStyleProbe = QStringLiteral("Hamburgefonstiv");
-
-/// Medidas de estilo de una muestra, independientes del alfabeto.
-struct StyleSignature {
-    double weight = 0.0;     ///< Grosor mediano del trazo / alto de letra.
-    double variation = 0.0;  ///< Variación del grosor a lo largo del trazo.
-    double direction = 0.0;  ///< log(grosor vertical / grosor horizontal).
-    double corner = 0.0;     ///< Proporción de borde con esquinas marcadas.
-    double axis = 0.0;       ///< Proporción de trazo alineado con los ejes.
-    bool valid = false;
-};
-
-/// Las firmas de estilo solo dependen de la fuente y su estilo. Se guardan en
-/// memoria: la primera búsqueda las calcula y las siguientes ya no repiten el
-/// trabajo. Se vacía cuando cambian las carpetas de fuentes.
-QMutex g_styleCacheMutex;
-QHash<QString, StyleSignature> g_styleCache;
-
-void clearCrossStyleCache()
-{
-    QMutexLocker locker(&g_styleCacheMutex);
-    g_styleCache.clear();
-}
-
-bool hasVisibleFamilyName(const QString &family)
-{
-    for (const QChar character : family) {
-        if (character.isLetterOrNumber())
-            return true;
-    }
-    return false;
-}
-
-double stylePercentile(std::vector<double> values, double fraction)
-{
-    if (values.empty())
-        return 0.0;
-    std::sort(values.begin(), values.end());
-    const double position = fraction * (values.size() - 1);
-    const size_t lower = static_cast<size_t>(position);
-    const size_t upper = std::min(values.size() - 1, lower + 1);
-    const double mix = position - lower;
-    return values[lower] * (1.0 - mix) + values[upper] * mix;
-}
-
-/// Recorta la tinta y la escala para que la altura de letra mida kStyleRef.
-/// `ink` usa 255 para tinta y 0 para fondo.
-QImage normalizedStyleMask(const QImage &ink, double referenceHeight, double maxAspect = 4.5)
-{
-    if (ink.isNull())
-        return {};
-    const QImage gray = ink.convertToFormat(QImage::Format_Grayscale8);
-    const int width = gray.width();
-    const int height = gray.height();
-    int left = width;
-    int right = -1;
-    int top = height;
-    int bottom = -1;
-    for (int y = 0; y < height; ++y) {
-        const uchar *row = gray.constScanLine(y);
-        for (int x = 0; x < width; ++x) {
-            if (row[x] < 128)
-                continue;
-            left = std::min(left, x);
-            right = std::max(right, x);
-            top = std::min(top, y);
-            bottom = std::max(bottom, y);
-        }
-    }
-    if (right < left || bottom < top)
-        return {};
-    QImage crop = gray.copy(left, top, right - left + 1, bottom - top + 1);
-    // Una línea muy larga no aporta más estilo y encarece mucho el análisis:
-    // se toma la franja central, ancha como algo más de cuatro letras.
-    const double scaleReference = referenceHeight >= 1.0 ? referenceHeight : crop.height();
-    const int widest = std::max(3, qRound(scaleReference * maxAspect));
-    if (crop.width() > widest) {
-        const int startX = (crop.width() - widest) / 2;
-        crop = crop.copy(startX, 0, widest, crop.height());
-    }
-    if (referenceHeight < 1.0)
-        referenceHeight = crop.height();
-    const double scale = kStyleRef / referenceHeight;
-    const int newWidth = std::max(3, qRound(crop.width() * scale));
-    const int newHeight = std::max(3, qRound(crop.height() * scale));
-    QImage scaled = crop.scaled(newWidth, newHeight, Qt::IgnoreAspectRatio,
-                                Qt::SmoothTransformation)
-                        .convertToFormat(QImage::Format_Grayscale8);
-    for (int y = 0; y < newHeight; ++y) {
-        uchar *row = scaled.scanLine(y);
-        for (int x = 0; x < newWidth; ++x)
-            row[x] = row[x] >= 128 ? 255 : 0;
-    }
-    return scaled;
-}
-
-/// Alto típico de letra en una línea CJK: el de los tramos horizontales que
-/// ocupan al menos el 60 % de la altura máxima. Los puntos y los acentos no
-/// cuentan.
-double styleLineHeight(const QImage &mask)
-{
-    if (mask.isNull())
-        return 0.0;
-    const int width = mask.width();
-    const int height = mask.height();
-    std::vector<uchar> columnInk(static_cast<size_t>(width), 0);
-    for (int x = 0; x < width; ++x) {
-        for (int y = 0; y < height; ++y) {
-            if (mask.constScanLine(y)[x] >= 128) {
-                columnInk[static_cast<size_t>(x)] = 1;
-                break;
-            }
-        }
-    }
-    std::vector<int> heights;
-    int maxHeight = 1;
-    int x = 0;
-    while (x < width) {
-        while (x < width && !columnInk[static_cast<size_t>(x)])
-            ++x;
-        if (x >= width)
-            break;
-        const int start = x;
-        while (x < width && columnInk[static_cast<size_t>(x)])
-            ++x;
-        int top = height;
-        int bottom = -1;
-        for (int column = start; column < x; ++column) {
-            for (int y = 0; y < height; ++y) {
-                if (mask.constScanLine(y)[column] < 128)
-                    continue;
-                top = std::min(top, y);
-                bottom = std::max(bottom, y);
-            }
-        }
-        if (bottom >= top) {
-            const int runHeight = bottom - top + 1;
-            heights.push_back(runHeight);
-            maxHeight = std::max(maxHeight, runHeight);
-        }
-    }
-    std::vector<double> kept;
-    for (int value : heights) {
-        if (value * 10 >= maxHeight * 6)
-            kept.push_back(value);
-    }
-    return kept.empty() ? 0.0 : stylePercentile(kept, 0.5);
-}
-
-/// Grosor, variación y contraste direccional de una máscara binaria.
-///
-/// El grosor sale del esqueleto (Zhang-Suen) y de la distancia al borde: el
-/// esqueleto mide el eje del trazo y la distancia da su medio ancho. La
-/// variación compara el cuarto superior e inferior de esos grosores (un pincel
-/// o una serifa los reparten de forma distinta a una sans uniforme). El
-/// contraste direccional compara los tramos verticales con los horizontales:
-/// una serifa o una mincho tiene verticales gruesas y horizontales finas.
-StyleSignature styleSignatureFromMask(const QImage &source)
-{
-    StyleSignature signature;
-    if (source.isNull() || source.width() < 4 || source.height() < 4)
-        return signature;
-    const QImage mask = source.convertToFormat(QImage::Format_Grayscale8);
-    const int width = mask.width();
-    const int height = mask.height();
-    auto ink = [&mask, width, height](int x, int y) {
-        return x >= 0 && y >= 0 && x < width && y < height
-            && mask.constScanLine(y)[x] >= 128;
-    };
-    int area = 0;
-    for (int y = 0; y < height; ++y) {
-        const uchar *row = mask.constScanLine(y);
-        for (int x = 0; x < width; ++x) {
-            if (row[x] >= 128)
-                ++area;
-        }
-    }
-    if (area < 24)
-        return signature;
-
-    // Esquinas del contorno: proporción de píxeles de borde con poca tinta en
-    // una ventana de 5x5. Las serifas y los trazos de pincel dejan esquinas
-    // marcadas; una sans limpia y redondeada, no. El sesgo entre alfabetos
-    // (los ideogramas tienen más esquinas que las letras latinas) se corrige
-    // al puntuar.
-    // Suma acumulada de tinta para contar cada ventana 5x5 en O(1).
-    const int stride = width + 1;
-    std::vector<int> prefix(static_cast<size_t>(stride) * (height + 1), 0);
-    for (int y = 0; y < height; ++y) {
-        const uchar *row = mask.constScanLine(y);
-        int run = 0;
-        for (int x = 0; x < width; ++x) {
-            run += row[x] >= 128 ? 1 : 0;
-            prefix[static_cast<size_t>(y + 1) * stride + (x + 1)] =
-                prefix[static_cast<size_t>(y) * stride + (x + 1)] + run;
-        }
-    }
-    const auto boxCount = [&prefix, stride](int x0, int y0, int x1, int y1) {
-        return prefix[static_cast<size_t>(y1 + 1) * stride + (x1 + 1)]
-            - prefix[static_cast<size_t>(y0) * stride + (x1 + 1)]
-            - prefix[static_cast<size_t>(y1 + 1) * stride + x0]
-            + prefix[static_cast<size_t>(y0) * stride + x0];
-    };
-    int boundary = 0;
-    int sharp = 0;
-    for (int y = 0; y < height; ++y) {
-        for (int x = 0; x < width; ++x) {
-            if (!ink(x, y))
-                continue;
-            if (ink(x - 1, y) && ink(x + 1, y) && ink(x, y - 1) && ink(x, y + 1))
-                continue;
-            const int around = boxCount(std::max(0, x - 2), std::max(0, y - 2),
-                                        std::min(width - 1, x + 2), std::min(height - 1, y + 2));
-            ++boundary;
-            if (around <= 10)
-                ++sharp;
-        }
-    }
-    if (boundary > 0)
-        signature.corner = static_cast<double>(sharp) / boundary;
-
-    // Distancia al fondo (chamfer 3-4): tinta = infinito, fondo = 0.
-    const int infinite = 1 << 20;
-    std::vector<int> dist(static_cast<size_t>(width) * height, infinite);
-    for (int y = 0; y < height; ++y)
-        for (int x = 0; x < width; ++x)
-            dist[static_cast<size_t>(y) * width + x] = ink(x, y) ? infinite : 0;
-    for (int y = 0; y < height; ++y) {
-        for (int x = 0; x < width; ++x) {
-            int &value = dist[static_cast<size_t>(y) * width + x];
-            if (value == 0)
-                continue;
-            int best = infinite;
-            if (x > 0)
-                best = std::min(best, dist[static_cast<size_t>(y) * width + x - 1] + 3);
-            if (y > 0)
-                best = std::min(best, dist[static_cast<size_t>(y - 1) * width + x] + 3);
-            if (x > 0 && y > 0)
-                best = std::min(best, dist[static_cast<size_t>(y - 1) * width + x - 1] + 4);
-            if (x + 1 < width && y > 0)
-                best = std::min(best, dist[static_cast<size_t>(y - 1) * width + x + 1] + 4);
-            value = std::min(value, best);
-        }
-    }
-    for (int y = height - 1; y >= 0; --y) {
-        for (int x = width - 1; x >= 0; --x) {
-            int &value = dist[static_cast<size_t>(y) * width + x];
-            if (value == 0)
-                continue;
-            int best = infinite;
-            if (x + 1 < width)
-                best = std::min(best, dist[static_cast<size_t>(y) * width + x + 1] + 3);
-            if (y + 1 < height)
-                best = std::min(best, dist[static_cast<size_t>(y + 1) * width + x] + 3);
-            if (x + 1 < width && y + 1 < height)
-                best = std::min(best, dist[static_cast<size_t>(y + 1) * width + x + 1] + 4);
-            if (x > 0 && y + 1 < height)
-                best = std::min(best, dist[static_cast<size_t>(y + 1) * width + x - 1] + 4);
-            value = std::min(value, best);
-        }
-    }
-
-    // Esqueleto de un píxel (Zhang-Suen).
-    std::vector<uchar> skeleton(static_cast<size_t>(width) * height, 0);
-    for (int y = 0; y < height; ++y) {
-        const uchar *row = mask.constScanLine(y);
-        for (int x = 0; x < width; ++x)
-            skeleton[static_cast<size_t>(y) * width + x] = row[x] >= 128 ? 1 : 0;
-    }
-    auto get = [&skeleton, width, height](int x, int y) -> int {
-        return (x >= 0 && y >= 0 && x < width && y < height)
-            ? skeleton[static_cast<size_t>(y) * width + x] : 0;
-    };
-    for (int iteration = 0; iteration < 80; ++iteration) {
-        bool changed = false;
-        for (int step = 0; step < 2; ++step) {
-            std::vector<size_t> remove;
-            for (int y = 1; y + 1 < height; ++y) {
-                for (int x = 1; x + 1 < width; ++x) {
-                    if (!get(x, y))
-                        continue;
-                    const int p2 = get(x, y - 1);
-                    const int p3 = get(x + 1, y - 1);
-                    const int p4 = get(x + 1, y);
-                    const int p5 = get(x + 1, y + 1);
-                    const int p6 = get(x, y + 1);
-                    const int p7 = get(x - 1, y + 1);
-                    const int p8 = get(x - 1, y);
-                    const int p9 = get(x - 1, y - 1);
-                    const int neighbours = p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9;
-                    if (neighbours < 2 || neighbours > 6)
-                        continue;
-                    const int sequence[9] = {p2, p3, p4, p5, p6, p7, p8, p9, p2};
-                    int transitions = 0;
-                    for (int k = 0; k < 8; ++k) {
-                        if (!sequence[k] && sequence[k + 1])
-                            ++transitions;
-                    }
-                    if (transitions != 1)
-                        continue;
-                    if (step == 0) {
-                        if (p2 * p4 * p6 != 0 || p4 * p6 * p8 != 0)
-                            continue;
-                    } else {
-                        if (p2 * p4 * p8 != 0 || p2 * p6 * p8 != 0)
-                            continue;
-                    }
-                    remove.push_back(static_cast<size_t>(y) * width + x);
-                }
-            }
-            for (size_t index : remove)
-                skeleton[index] = 0;
-            if (!remove.empty())
-                changed = true;
-        }
-        if (!changed)
-            break;
-    }
-
-    std::vector<double> thickness;
-    std::vector<double> horizontal;
-    std::vector<double> vertical;
-    int oriented = 0;
-    int aligned = 0;
-    for (int y = 1; y + 1 < height; ++y) {
-        for (int x = 1; x + 1 < width; ++x) {
-            if (!get(x, y))
-                continue;
-            thickness.push_back(2.0 * dist[static_cast<size_t>(y) * width + x] / 3.0);
-            // Dirección local del esqueleto en un contorno de radio 2.
-            double sumXX = 0.0;
-            double sumYY = 0.0;
-            double sumXY = 0.0;
-            int count = 0;
-            for (int dy = -2; dy <= 2; ++dy) {
-                for (int dx = -2; dx <= 2; ++dx) {
-                    if (!get(x + dx, y + dy))
-                        continue;
-                    sumXX += dx * dx;
-                    sumYY += dy * dy;
-                    sumXY += dx * dy;
-                    ++count;
-                }
-            }
-            if (count < 4)
-                continue;
-            const double trace = sumXX + sumYY;
-            const double determinant = sumXX * sumYY - sumXY * sumXY;
-            const double disc = std::sqrt(std::max(0.0, trace * trace / 4.0 - determinant));
-            const double major = trace / 2.0 + disc;
-            const double minor = trace / 2.0 - disc;
-            if (major <= 0.0 || minor / major >= 0.15)
-                continue; // esquina o cruce: no marca una dirección
-            double vx = 0.0;
-            double vy = 0.0;
-            if (std::abs(sumXY) > 1e-6) {
-                vx = major - sumYY;
-                vy = sumXY;
-            } else {
-                vx = sumXX >= sumYY ? 1.0 : 0.0;
-                vy = sumXX >= sumYY ? 0.0 : 1.0;
-            }
-            const double angle = std::atan2(std::abs(vy), std::abs(vx));
-            ++oriented;
-            if (angle < M_PI / 12.0 || angle > 5.0 * M_PI / 12.0)
-                ++aligned;
-            const double thicknessHere = 2.0 * dist[static_cast<size_t>(y) * width + x] / 3.0;
-            if (angle < M_PI / 8.0)
-                horizontal.push_back(thicknessHere);
-            else if (angle > 3.0 * M_PI / 8.0)
-                vertical.push_back(thicknessHere);
-        }
-    }
-    if (oriented > 20)
-        signature.axis = static_cast<double>(aligned) / oriented;
-    if (thickness.empty())
-        return signature;
-    const double medianThickness = stylePercentile(thickness, 0.5);
-    if (medianThickness <= 0.0)
-        return signature;
-    signature.weight = medianThickness / kStyleRef;
-    signature.variation = (stylePercentile(thickness, 0.75)
-                           - stylePercentile(thickness, 0.25))
-        / std::max(0.3, medianThickness);
-    if (horizontal.size() >= 20 && vertical.size() >= 20) {
-        const double horizontalMedian = stylePercentile(horizontal, 0.5);
-        const double verticalMedian = stylePercentile(vertical, 0.5);
-        signature.direction = std::log((verticalMedian + 0.3) / (horizontalMedian + 0.3));
-    }
-    signature.valid = true;
-    return signature;
-}
-
-/// Firma de estilo de una fuente: se dibuja siempre el mismo texto latino con
-/// mayúscula, ascendentes, descendentes y letras redondas y rectas, y se
-/// normaliza por la altura de la mayúscula.
-StyleSignature computeStyleSignatureForFont(const QString &family, const QString &style)
-{
-    QFont font = QFontDatabase::font(family, style, 12);
-    font.setStyleStrategy(QFont::PreferAntialias);
-    font.setHintingPreference(QFont::PreferNoHinting);
-    font.setPixelSize(120);
-    const QFontMetricsF metrics(font);
-    const QRectF bounds = metrics.boundingRect(kStyleProbe);
-    const double capHeight = metrics.tightBoundingRect(QStringLiteral("H")).height();
-    if (bounds.width() < 1.0 || bounds.height() < 1.0 || capHeight < 1.0)
-        return {};
-    const int width = std::max(8, static_cast<int>(std::ceil(bounds.width())) + 40);
-    const int height = std::max(8, static_cast<int>(std::ceil(bounds.height())) + 40);
-    QImage canvas(width, height, QImage::Format_Grayscale8);
-    canvas.fill(255);
-    QPainter painter(&canvas);
-    painter.setFont(font);
-    painter.setPen(Qt::black);
-    painter.drawText(QPointF(20.0 - bounds.left(), 20.0 - bounds.top()), kStyleProbe);
-    painter.end();
-    for (int y = 0; y < height; ++y) {
-        uchar *row = canvas.scanLine(y);
-        for (int x = 0; x < width; ++x)
-            row[x] = 255 - row[x];
-    }
-    // La muestra latina cabe entera (su ancho ronda siete alturas de mayúscula).
-    return styleSignatureFromMask(normalizedStyleMask(canvas, capHeight, 9.0));
-}
-
-StyleSignature styleSignatureForFont(const QString &family, const QString &style)
-{
-    const QString key = family + QLatin1Char('\n') + style;
-    {
-        QMutexLocker locker(&g_styleCacheMutex);
-        const auto it = g_styleCache.constFind(key);
-        if (it != g_styleCache.constEnd())
-            return it.value();
-    }
-    const StyleSignature signature = computeStyleSignatureForFont(family, style);
-    if (signature.valid) {
-        QMutexLocker locker(&g_styleCacheMutex);
-        g_styleCache.insert(key, signature);
-    }
-    return signature;
-}
-
-/// Parecido de estilo entre dos firmas: 1 es igual y baja al separarse el
-/// grosor, la variación o el contraste direccional. No es una probabilidad.
-double crossStyleScore(const StyleSignature &target, const StyleSignature &candidate)
-{
-    if (!target.valid || !candidate.valid)
-        return 0.0;
-    const double targetWeight = std::max(0.015, target.weight * kCrossWeightScale);
-    const double candidateWeight = std::max(0.015, candidate.weight);
-    const double dw = std::log(targetWeight / candidateWeight) / kCrossWeightSpread;
-    const double dv = (target.variation - candidate.variation) / kCrossVariationSpread;
-    const double dd = (target.direction - candidate.direction) / kCrossDirectionSpread;
-    const double dc = std::log((candidate.corner + kCrossCornerBias + 0.015)
-                              / (target.corner + 0.015))
-        / kCrossCornerSpread;
-    const double da = (target.axis - candidate.axis) / kCrossAxisSpread;
-    const double distance = dw * dw + dv * dv + 0.8 * dd * dd
-        + dc * dc + 0.5 * da * da;
-    return std::exp(-0.5 * distance);
-}
-
-QString styleLanguageCode(const QString &language)
-{
-    QString code = language.trimmed().toLower();
-    const int dash = code.indexOf(QLatin1Char('-'));
-    if (dash >= 0)
-        code = code.left(dash);
-    const int underscore = code.indexOf(QLatin1Char('_'));
-    if (underscore >= 0)
-        code = code.left(underscore);
-    return code;
-}
-
-/// Idiomas de destino con alfabeto latino que la búsqueda entre alfabetos
-/// entiende. El resto (ruso, japonés, chino, coreano...) no tiene un
-/// equivalente latino directo y se rechaza con un aviso claro.
-bool isLatinLanguageCode(const QString &language)
-{
-    static const QSet<QString> codes = {
-        QStringLiteral("es"), QStringLiteral("en"), QStringLiteral("fr"),
-        QStringLiteral("de"), QStringLiteral("it"), QStringLiteral("pt"),
-        QStringLiteral("nl"), QStringLiteral("ca"), QStringLiteral("gl"),
-        QStringLiteral("eu"), QStringLiteral("tr"), QStringLiteral("pl"),
-        QStringLiteral("cs"), QStringLiteral("sk"), QStringLiteral("ro"),
-        QStringLiteral("hu"), QStringLiteral("sv"), QStringLiteral("da"),
-        QStringLiteral("no"), QStringLiteral("nb"), QStringLiteral("nn"),
-        QStringLiteral("fi"), QStringLiteral("vi"), QStringLiteral("id"),
-        QStringLiteral("ms"), QStringLiteral("hr"), QStringLiteral("sl"),
-        QStringLiteral("lt"), QStringLiteral("lv"), QStringLiteral("et"),
-        QStringLiteral("is"), QStringLiteral("ga"), QStringLiteral("cy"),
-        QStringLiteral("sq"), QStringLiteral("af"), QStringLiteral("sw"),
-        QStringLiteral("tl"), QStringLiteral("fil"), QStringLiteral("mt"),
-        QStringLiteral("lb"), QStringLiteral("eo"), QStringLiteral("co"),
-        QStringLiteral("fy"), QStringLiteral("gd"), QStringLiteral("br"),
-        QStringLiteral("oc"), QStringLiteral("ha"), QStringLiteral("yo"),
-        QStringLiteral("ig"), QStringLiteral("zu"), QStringLiteral("xh"),
-    };
-    return codes.contains(styleLanguageCode(language));
-}
-
-/// Muestra corta en el idioma de destino para cuando el bloque todavía no
-/// tiene traducción. Incluye las letras propias del idioma (ñ, ç, ü, ß...).
-QString latinSampleForLanguage(const QString &language)
-{
-    const QString code = styleLanguageCode(language);
-    if (code == QLatin1String("es"))
-        return QStringLiteral("¡Hola! ¿Qué tal? Mañana te veo.");
-    if (code == QLatin1String("en"))
-        return QStringLiteral("Hello, how are you today?");
-    if (code == QLatin1String("fr"))
-        return QStringLiteral("Bonjour, comment ça va ? Très bien, merci.");
-    if (code == QLatin1String("de"))
-        return QStringLiteral("Hallo, wie geht es dir? Schöne Grüße.");
-    if (code == QLatin1String("it"))
-        return QStringLiteral("Ciao, come stai? Perché no?");
-    if (code == QLatin1String("pt"))
-        return QStringLiteral("Olá, tudo bem? Não se preocupe, coração.");
-    if (code == QLatin1String("nl"))
-        return QStringLiteral("Hallo, hoe gaat het met je?");
-    if (code == QLatin1String("ca"))
-        return QStringLiteral("Hola, com estàs? Demà passat.");
-    if (code == QLatin1String("gl"))
-        return QStringLiteral("Ola, que tal? Mañá imos alá.");
-    if (code == QLatin1String("eu"))
-        return QStringLiteral("Kaixo, zer moduz? Bihar ikusiko gara.");
-    if (code == QLatin1String("tr"))
-        return QStringLiteral("Merhaba, nasılsın? Şöyle güzel.");
-    if (code == QLatin1String("pl"))
-        return QStringLiteral("Cześć, jak się masz? Dziękuję.");
-    if (code == QLatin1String("cs") || code == QLatin1String("sk"))
-        return QStringLiteral("Ahoj, jak se máš? Děkuji.");
-    if (code == QLatin1String("ro"))
-        return QStringLiteral("Bună, ce faci? Mulțumesc.");
-    if (code == QLatin1String("hu"))
-        return QStringLiteral("Szia, hogy vagy? Köszönöm.");
-    if (code == QLatin1String("sv"))
-        return QStringLiteral("Hej, hur mår du? Tack så mycket.");
-    if (code == QLatin1String("da") || code == QLatin1String("no")
-        || code == QLatin1String("nb") || code == QLatin1String("nn"))
-        return QStringLiteral("Hej, hvordan går det? Tak.");
-    if (code == QLatin1String("fi"))
-        return QStringLiteral("Hei, mitä kuuluu? Kiitos.");
-    if (code == QLatin1String("vi"))
-        return QStringLiteral("Xin chào, bạn có khỏe không?");
-    if (code == QLatin1String("id") || code == QLatin1String("ms"))
-        return QStringLiteral("Halo, apa kabar? Terima kasih.");
-    return QStringLiteral("Hola, ¿qué tal? Mañana, ça va très bien.");
-}
-
-/// Letras y cifras del alfabeto latino (incluye ñ, ç, ü, ß, œ, ł, ș...).
-bool isLatinLetterOrDigit(uint codePoint)
-{
-    if (codePoint >= '0' && codePoint <= '9')
-        return true;
-    if ((codePoint >= 'A' && codePoint <= 'Z') || (codePoint >= 'a' && codePoint <= 'z'))
-        return true;
-    if (codePoint >= 0x00C0 && codePoint <= 0x00FF)
-        return codePoint != 0x00D7 && codePoint != 0x00F7;
-    if (codePoint >= 0x0100 && codePoint <= 0x024F)
-        return true;
-    return codePoint >= 0x1E00 && codePoint <= 0x1EFF;
-}
-
-/// Estilos que aportan peso distinto: regular, negrita, media, fina y extra
-/// gruesa, sin cursivas. Una familia con veinte variantes no llena la lista
-/// con estilos casi iguales.
-QStringList crossStyleChoices(const QStringList &styles)
-{
-    auto weightRank = [](const QString &style) {
-        const QString lower = style.toLower();
-        if (lower.contains(QStringLiteral("thin")) || lower.contains(QStringLiteral("hairline")))
-            return 1;
-        if (lower.contains(QStringLiteral("extralight"))
-            || lower.contains(QStringLiteral("extra light"))
-            || lower.contains(QStringLiteral("ultralight"))
-            || lower.contains(QStringLiteral("ultra light")))
-            return 2;
-        if (lower.contains(QStringLiteral("semibold")) || lower.contains(QStringLiteral("semi bold"))
-            || lower.contains(QStringLiteral("demibold"))
-            || lower.contains(QStringLiteral("demi bold")))
-            return 6;
-        if (lower.contains(QStringLiteral("extrabold")) || lower.contains(QStringLiteral("extra bold"))
-            || lower.contains(QStringLiteral("ultrabold"))
-            || lower.contains(QStringLiteral("ultra bold")))
-            return 8;
-        if (lower.contains(QStringLiteral("black")) || lower.contains(QStringLiteral("heavy")))
-            return 9;
-        if (lower.contains(QStringLiteral("bold")))
-            return 7;
-        if (lower.contains(QStringLiteral("medium")))
-            return 5;
-        if (lower.contains(QStringLiteral("light")))
-            return 3;
-        return 4;
-    };
-    QStringList upright;
-    for (const QString &style : styles) {
-        const QString lower = style.toLower();
-        if (lower.contains(QStringLiteral("italic")) || lower.contains(QStringLiteral("oblique"))
-            || lower.contains(QStringLiteral("inclined")))
-            continue;
-        upright.append(style);
-    }
-    if (upright.isEmpty())
-        upright = styles;
-    const auto matchesBucket = [&weightRank](int rank, int bucket) {
-        if (bucket == 4)
-            return rank == 4;
-        if (bucket == 7)
-            return rank == 7;
-        if (bucket == 5)
-            return rank == 5 || rank == 6;
-        if (bucket == 3)
-            return rank >= 1 && rank <= 3;
-        return rank >= 8;
-    };
-    QStringList chosen;
-    const int buckets[] = {4, 7, 5, 3, 8};
-    for (int bucket : buckets) {
-        for (const QString &style : upright) {
-            if (!matchesBucket(weightRank(style), bucket))
-                continue;
-            if (!chosen.contains(style))
-                chosen.append(style);
-            break;
-        }
-    }
-    if (chosen.isEmpty() && !upright.isEmpty())
-        chosen.append(upright.first());
-    return chosen;
-}
-
-/// Origen y licencia de una candidata. La usan la búsqueda normal y la de
-/// estilo entre alfabetos para que una misma fuente se presente igual.
-void FontMatcherPlugin::assignProvenance(FontCandidate *candidate, const QString &family) const
-{
-    if (m_catalogFamilies.contains(family) && family.startsWith(QStringLiteral("Komika"))) {
-        const bool hands = family.contains(QStringLiteral("Hand"))
-            || family.contains(QStringLiteral("Jam"));
-        candidate->sourceUrl = hands ? QStringLiteral("https://www.dafont.com/komika-hands.font")
-                                    : QStringLiteral("https://www.dafont.com/komika-text.font");
-        candidate->licenseNote = tr("Catálogo DaFont: Komika, Vigilante Typeface Corporation / Apostrophic Labs. Avisos originales en licenses/fonts/komika_*-LICENSE.txt.");
-    } else if (m_catalogFamilies.contains(family)) {
-        candidate->sourceUrl = QStringLiteral("https://fonts.google.com/specimen/%1")
-            .arg(QString::fromLatin1(QUrl::toPercentEncoding(family)));
-        candidate->licenseNote = tr("Catálogo incluido: SIL Open Font License 1.1. Licencia en licenses/fonts.");
-    } else if (isOnlineFamily(family, m_extraDirs, m_extraFamilyNames)) {
-        // Respaldo en línea (online-fonts): cada fuente conserva su origen.
-        // DaFont no tiene licencia uniforme: nunca se presenta como apta
-        // para uso comercial; hay que revisar la ficha de cada fuente.
-        // La familia interna a veces difiere en espacios (`DigitalStrip`
-        // frente a `Digital Strip`): se compara sin espacios ni mayúsculas.
-        const auto norm = [](const QString &name) {
-            return name.toLower().remove(QStringLiteral(" "));
-        };
-        const QString key = norm(family);
-        bool isGoogle = false;
-        for (const QString &googleName : googleFamilySlugs) {
-            if (norm(googleName) == key) {
-                isGoogle = true;
-                candidate->sourceUrl = QStringLiteral("https://fonts.google.com/specimen/%1")
-                    .arg(QString::fromLatin1(QUrl::toPercentEncoding(googleName)));
-                break;
-            }
-        }
-        const bool isLeague = key.startsWith(QStringLiteral("blackout"));
-        const bool isIndestructible = key == QStringLiteral("jost") || key == QStringLiteral("jost*" )
-                                      || key.startsWith(QStringLiteral("jost "));
-        if (isLeague || isIndestructible) {
-            candidate->sourceUrl = isLeague
-                ? QStringLiteral("https://www.theleagueofmoveabletype.com/blackout")
-                : QStringLiteral("https://indestructibletype.com/Jost.html");
-            candidate->licenseNote = (isLeague ? QStringLiteral("The League of Moveable Type: ")
-                                             : QStringLiteral("indestructible type: "))
-                + tr("SIL Open Font License 1.1. Uso comercial permitido. Licencia en la carpeta de descargas.");
-        } else if (isGoogle) {
-            candidate->licenseNote = tr("Google Fonts: SIL Open Font License 1.1, uso comercial permitido.");
-        } else {
-            const auto lookup = [&key, &norm](const QHash<QString, QString> &map) {
-                for (auto it = map.constBegin(); it != map.constEnd(); ++it) {
-                    if (norm(it.key()) == key)
-                        return it.value();
-                }
-                return QString();
-            };
-            const QString daSlug = lookup(daFontSlugs);
-            const QString daFullSlug = lookup(daFontFullSlugs);
-            const QString fsSlug = lookup(fontSourceSlugs);
-            const QString fshSlug = lookup(fontShareSlugs);
-            const QString oflSlug = lookup(openFontLibrarySlugs);
-            const QString fpSlug = lookup(fontPicnicSlugs);
-            const QString vvSlug = lookup(velvetyneSlugs);
-            const QString clSlug = lookup(collletttivoSlugs);
-            const QString memeSlug = lookup(fontMemeSlugs);
-            const QString fdlSlug = lookup(fontDownloadSlugs);
-            const QString fgSlug = lookup(fontGetSlugs);
-            QString sqSlug;
-            for (const QString &sqName : squirrelFamilies) {
-                if (norm(sqName) == key) {
-                    sqSlug = sqName.toLower().replace(QStringLiteral(" "), QStringLiteral("-"));
-                    break;
-                }
-            }
-            if (!daSlug.isEmpty() || !daFullSlug.isEmpty()) {
-                const QString slug = daSlug.isEmpty() ? daFullSlug : daSlug;
-                candidate->sourceUrl = QStringLiteral("https://www.dafont.com/%1.font").arg(slug);
-                candidate->licenseNote = tr("DaFont: licencia por fuente, muchas solo para uso personal. NO es apta para uso comercial sin permiso del autor: revisa la ficha.");
-            } else if (!memeSlug.isEmpty()) {
-                candidate->sourceUrl = QStringLiteral("https://fontmeme.com/fonts/%1-font/").arg(memeSlug);
-                candidate->licenseNote = tr("FontMeme: licencia por fuente. Revisa la ficha antes de uso comercial.");
-            } else if (!fdlSlug.isEmpty()) {
-                candidate->sourceUrl = QStringLiteral("https://font.download/font/%1").arg(fdlSlug);
-                candidate->licenseNote = tr("Font.Download: licencia por fuente. Revisa la ficha antes de uso comercial.");
-            } else if (!fgSlug.isEmpty()) {
-                candidate->sourceUrl = QStringLiteral("https://www.fontget.com/font/%1/").arg(fgSlug);
-                candidate->licenseNote = tr("FontGet: licencia por fuente. Revisa la ficha antes de uso comercial.");
-            } else if (!sqSlug.isEmpty()) {
-                candidate->sourceUrl = QStringLiteral("https://www.fontsquirrel.com/fonts/%1").arg(sqSlug);
-                candidate->licenseNote = tr("Font Squirrel: verificado para uso comercial. Revisa la licencia de la ficha.");
-            } else if (!fsSlug.isEmpty()) {
-                candidate->sourceUrl = QStringLiteral("https://fontsource.org/fonts/%1").arg(fsSlug);
-                candidate->licenseNote = tr("Fontsource: archivo abierto de fuentes libres (OFL/Apache), TTF servido por jsDelivr. Uso comercial permitido.");
-            } else if (!fshSlug.isEmpty()) {
-                candidate->sourceUrl = QStringLiteral("https://www.fontshare.com/fonts/%1").arg(fshSlug);
-                candidate->licenseNote = tr("Fontshare (Indian Type Foundry): gratis para uso personal y comercial, pero no es OFL. Revisa la licencia del ZIP.");
-            } else if (!oflSlug.isEmpty()) {
-                candidate->sourceUrl = QStringLiteral("https://fontlibrary.org/en/font/%1").arg(oflSlug);
-                candidate->licenseNote = tr("Open Font Library: licencia libre (OFL u otra abierta). Revisa la licencia del ZIP.");
-            } else if (!fpSlug.isEmpty()) {
-                candidate->sourceUrl = QStringLiteral("https://fontpicnic.com/fonts/%1").arg(fpSlug);
-                candidate->licenseNote = tr("FontPicnic: archivo abierto, SIL Open Font License 1.1. Uso comercial permitido.");
-            } else if (!vvSlug.isEmpty()) {
-                candidate->sourceUrl = QStringLiteral("https://velvetyne.fr/fonts/%1/").arg(vvSlug);
-                candidate->licenseNote = tr("Velvetyne: SIL Open Font License 1.1. Uso comercial permitido.");
-            } else if (!clSlug.isEmpty()) {
-                candidate->sourceUrl = QStringLiteral("https://www.collletttivo.it/typefaces/%1").arg(clSlug);
-                candidate->licenseNote = tr("Collletttivo: SIL Open Font License 1.1. Uso comercial permitido.");
-            } else {
-                candidate->sourceUrl = QString();
-                candidate->licenseNote = tr("Fuente en línea: revisa la licencia de la ficha antes de uso comercial.");
-            }
-        }
-    } else {
-        candidate->sourceUrl = QString();
-        candidate->licenseNote = tr("Fuente del sistema: comprueba su licencia antes de usarla.");
-    }
-}
-
-FontMatchResponse FontMatcherPlugin::matchAcrossScripts(const FontMatchRequest &request)
-{
-    QElapsedTimer timer;
-    timer.start();
-    FontMatchResponse response;
-    const QString language = styleLanguageCode(request.targetLanguage);
-    if (!isLatinLanguageCode(language)) {
-        response.error = tr("Elige un idioma de destino en alfabeto latino (español, inglés, francés…) para buscar un equivalente de estilo.");
-        return response;
-    }
-
-    // El texto de destino es la traducción del bloque; si aún no la hay, una
-    // muestra corta del idioma. Solo sus letras y cifras latinas obligan a la
-    // fuente a tener glifos: la puntuación no descarta una candidata.
-    QString preview = normalizeMatchText(request.targetText).trimmed();
-    QVector<uint> coveragePoints;
-    QString coverageChars;
-    const auto collectCoverage = [&coveragePoints, &coverageChars](const QString &sample) {
-        coveragePoints.clear();
-        coverageChars.clear();
-        for (const QChar character : sample) {
-            const uint codePoint = character.unicode();
-            if (!isLatinLetterOrDigit(codePoint) || coveragePoints.contains(codePoint))
-                continue;
-            coveragePoints.append(codePoint);
-            coverageChars.append(character);
-        }
-    };
-    collectCoverage(preview);
-    if (coveragePoints.isEmpty()) {
-        preview = latinSampleForLanguage(language);
-        collectCoverage(preview);
-    }
-
-    QVector<uint> probePoints;
-    QString probeChars;
-    for (const QChar character : kStyleProbe) {
-        const uint codePoint = character.unicode();
-        if (probePoints.contains(codePoint))
-            continue;
-        probePoints.append(codePoint);
-        probeChars.append(character);
-    }
-
-    if (request.crop.isNull() || request.crop.width() < 6 || request.crop.height() < 6) {
-        response.error = tr("El recorte no tiene trazos suficientes para comparar estilo.");
-        return response;
-    }
-    const QImage targetCrop = request.vertical ? rotateForVertical(request.crop) : request.crop;
-
-    // Máscaras de tinta del recorte: la normal, la de relleno claro con
-    // contorno y la de relleno de color. Cada variante se mide entera; la
-    // candidata se queda con la que más se parezca, así un rótulo con borde
-    // añadido o con relleno blanco no falsea su grosor.
-    QVector<QImage> targetMasks;
-    const QImage coverage = coverageFromImage(targetCrop, 0);
-    if (!coverage.isNull())
-        targetMasks.append(coverage);
-    QImage lightInk = et::detail::lightFillBinary(targetCrop, true);
-    if (!lightInk.isNull()) {
-        qint64 ink = 0;
-        for (int y = 0; y < lightInk.height(); ++y) {
-            const uchar *row = lightInk.constScanLine(y);
-            for (int x = 0; x < lightInk.width(); ++x)
-                ink += row[x] == 0 ? 1 : 0;
-        }
-        const qint64 total = static_cast<qint64>(lightInk.width()) * lightInk.height();
-        if (ink * 100 >= total * 12) {
-            lightInk.invertPixels();
-            targetMasks.append(lightInk);
-        }
-    }
-    const QImage colored = coloredFillCoverage(targetCrop);
-    if (!colored.isNull())
-        targetMasks.append(colored);
-    const QImage lightFilled = lightFillCoverage(targetCrop);
-    if (!lightFilled.isNull())
-        targetMasks.append(lightFilled);
-
-    QVector<StyleSignature> targetSignatures;
-    for (const QImage &mask : targetMasks) {
-        const QImage line = trimToDominantLine(mask);
-        double height = styleLineHeight(line);
-        if (height < 4.0)
-            height = line.height();
-        const QImage normalized = normalizedStyleMask(line, height);
-        const StyleSignature signature = styleSignatureFromMask(normalized);
-        if (signature.valid)
-            targetSignatures.append(signature);
-    }
-    if (targetSignatures.isEmpty()) {
-        response.error = tr("El recorte no tiene trazos suficientes para comparar estilo.");
-        return response;
-    }
-    if (qEnvironmentVariableIsSet("ET_FONT_CROSS_DEBUG")) {
-        fprintf(stdout, "CROSS idioma=%s texto=%s variantes=%d\n", qPrintable(language),
-                qPrintable(preview.left(40)), static_cast<int>(targetSignatures.size()));
-        for (const StyleSignature &target : targetSignatures)
-            fprintf(stdout, "CROSS objetivo peso=%.3f var=%.3f dir=%.3f esq=%.3f eje=%.3f\n",
-                    target.weight, target.variation, target.direction, target.corner,
-                    target.axis);
-    }
-
-    auto report = [&request](int step, int total) {
-        return !request.control
-            || request.control->reportProgress(tr("Comparando estilo entre alfabetos"), step, total);
-    };
-    if (request.control && request.control->isCancelled()) {
-        response.cancelled = true;
-        return response;
-    }
-
-    QFontDatabase database;
-    const QStringList families = database.families();
-    struct StyleEntry {
-        QString family;
-        QString style;
-        StyleSignature signature;
-    };
-    std::vector<std::vector<StyleEntry>> perFamily(families.size());
-    std::atomic<bool> workerCancelled{false};
-    std::atomic<int> progress{0};
-    parallelFor(families.size(), [&](size_t begin, size_t end) {
-        for (size_t raw = begin; raw < end; ++raw) {
-            if (workerCancelled.load(std::memory_order_relaxed))
-                return;
-            if ((++progress & 31) == 0
-                && !report(progress.load(), static_cast<int>(families.size()))) {
-                workerCancelled.store(true, std::memory_order_relaxed);
-                return;
-            }
-            const QString &family = families.at(static_cast<int>(raw));
-            if (!hasVisibleFamilyName(family) || isIconFamily(family) || isGenericFamily(family))
-                continue;
-            const bool isCatalog = m_catalogFamilies.contains(family);
-            const bool isOnline = m_extraFamilyNames.contains(family);
-            if (m_onlineOnly && !isOnline)
-                continue;
-            if (isCatalog && !m_catalogEnabled)
-                continue;
-            const QStringList styles = crossStyleChoices(database.styles(family));
-            std::vector<StyleEntry> &out = perFamily[raw];
-            for (const QString &style : styles) {
-                if (!database.isSmoothlyScalable(family, style))
-                    continue;
-                QFont font = database.font(family, style, 12);
-                font.setStyleStrategy(QFont::PreferAntialias);
-                font.setHintingPreference(QFont::PreferNoHinting);
-                font.setPixelSize(64);
-                const QRawFont rawFont = QRawFont::fromFont(font);
-                bool covered = false;
-                bool cjkPrimary = false;
-                if (rawFont.isValid()) {
-                    covered = true;
-                    for (uint codePoint : probePoints) {
-                        if (!rawFont.supportsCharacter(codePoint)) {
-                            covered = false;
-                            break;
-                        }
-                    }
-                    if (covered) {
-                        for (uint codePoint : coveragePoints) {
-                            if (!rawFont.supportsCharacter(codePoint)) {
-                                covered = false;
-                                break;
-                            }
-                        }
-                    }
-                    cjkPrimary = rawFont.supportsCharacter(0x3042)
-                        || rawFont.supportsCharacter(0xAC00)
-                        || rawFont.supportsCharacter(0x4E00);
-                } else {
-                    covered = fontHasGlyphs(font, probePoints, probeChars)
-                        && fontHasGlyphs(font, coveragePoints, coverageChars);
-                }
-                if (!covered || cjkPrimary)
-                    continue; // falta un glifo, o es una fuente CJK y no el equivalente latino
-                if (QFontInfo(font).fixedPitch())
-                    continue; // monoespaciada: no es la voz proporcional de un rótulo
-                const StyleSignature signature = styleSignatureForFont(family, style);
-                if (!signature.valid)
-                    continue;
-                out.push_back({family, style, signature});
-            }
-        }
-    });
-    if (workerCancelled.load()) {
-        response.cancelled = true;
-        return response;
-    }
-
-    struct Scored {
-        QString family;
-        QString style;
-        StyleSignature signature;
-        double score = 0.0;
-    };
-    std::vector<Scored> scored;
-    for (const std::vector<StyleEntry> &list : perFamily) {
-        for (const StyleEntry &entry : list) {
-            double best = 0.0;
-            for (const StyleSignature &targetSignature : targetSignatures)
-                best = std::max(best, crossStyleScore(targetSignature, entry.signature));
-            if (best <= 0.02)
-                continue;
-            scored.push_back({entry.family, entry.style, entry.signature, best});
-        }
-    }
-    std::sort(scored.begin(), scored.end(), [](const Scored &a, const Scored &b) {
-        if (std::abs(a.score - b.score) > 1e-9)
-            return a.score > b.score;
-        if (a.family != b.family)
-            return a.family < b.family;
-        return a.style < b.style;
-    });
-    // Mejor estilo por familia: se ofrecen familias distintas, no cinco pesos
-    // de la misma fuente. El estilo elegido es el que mejor encaja en peso y
-    // clase con el recorte.
-    std::vector<Scored> unique;
-    QSet<QString> seenFamilies;
-    for (const Scored &entry : scored) {
-        if (seenFamilies.contains(entry.family))
-            continue;
-        seenFamilies.insert(entry.family);
-        unique.push_back(entry);
-    }
-    if (qEnvironmentVariableIsSet("ET_FONT_CROSS_DEBUG")) {
-        const size_t dump = std::min<size_t>(unique.size(), 20);
-        for (size_t i = 0; i < dump; ++i) {
-            fprintf(stdout, "CROSS %02zu %-26s %-14s %.3f peso=%.3f var=%.3f dir=%.3f esq=%.3f eje=%.3f\n",
-                    i + 1, qPrintable(unique[i].family), qPrintable(unique[i].style),
-                    unique[i].score, unique[i].signature.weight,
-                    unique[i].signature.variation, unique[i].signature.direction,
-                    unique[i].signature.corner, unique[i].signature.axis);
-        }
-        fflush(stdout);
-    }
-    if (qEnvironmentVariableIsSet("ET_FONT_STATS")) {
-        fprintf(stdout, "CROSS tiempo: %lld ms, %d familias, %d estilos con firma\n",
-                static_cast<long long>(timer.elapsed()), static_cast<int>(families.size()),
-                static_cast<int>(scored.size()));
-    }
-
-    int returned = 0;
-    for (const Scored &entry : unique) {
-        if (returned >= kMaxCandidates)
-            break;
-        FontCandidate candidate;
-        candidate.family = tr("%1 — %2").arg(entry.family, entry.style);
-        candidate.score = entry.score;
-        candidate.reliable = entry.score >= kReliableScore;
-        assignProvenance(&candidate, entry.family);
-        response.candidates.append(candidate);
-        ++returned;
-    }
-    response.ok = true;
-    return response;
-}
-
 FontMatcherPlugin::FontMatcherPlugin()
 {
     // El constructor se ejecuta al cargar el plugin en el hilo de la interfaz.
@@ -3450,7 +2421,6 @@ void FontMatcherPlugin::saveShapeCache() const
 
 void FontMatcherPlugin::clearExtraFonts()
 {
-    clearCrossStyleCache();
     for (int id : m_extraFontIds)
         QFontDatabase::removeApplicationFont(id);
     m_extraFontIds.clear();
@@ -3520,8 +2490,6 @@ bool FontMatcherPlugin::setExtraFontDirectories(const QStringList &directories, 
 
 FontMatchResponse FontMatcherPlugin::match(const FontMatchRequest &request)
 {
-    if (request.crossScript)
-        return matchAcrossScripts(request);
     QElapsedTimer whole;
     whole.start();
     FontMatchResponse response;
@@ -4462,7 +3430,116 @@ FontMatchResponse FontMatcherPlugin::match(const FontMatchRequest &request)
         candidate.family = tr("%1 — %2").arg(hit.family, hit.style);
         candidate.score = hit.score;
         candidate.reliable = hit.score >= kReliableScore;
-        assignProvenance(&candidate, hit.family);
+        if (m_catalogFamilies.contains(hit.family) && hit.family.startsWith(QStringLiteral("Komika"))) {
+            const bool hands = hit.family.contains(QStringLiteral("Hand"))
+                || hit.family.contains(QStringLiteral("Jam"));
+            candidate.sourceUrl = hands ? QStringLiteral("https://www.dafont.com/komika-hands.font")
+                                        : QStringLiteral("https://www.dafont.com/komika-text.font");
+            candidate.licenseNote = tr("Catálogo DaFont: Komika, Vigilante Typeface Corporation / Apostrophic Labs. Avisos originales en licenses/fonts/komika_*-LICENSE.txt.");
+        } else if (m_catalogFamilies.contains(hit.family)) {
+            candidate.sourceUrl = QStringLiteral("https://fonts.google.com/specimen/%1")
+                .arg(QString::fromLatin1(QUrl::toPercentEncoding(hit.family)));
+            candidate.licenseNote = tr("Catálogo incluido: SIL Open Font License 1.1. Licencia en licenses/fonts.");
+        } else if (isOnlineFamily(hit.family, m_extraDirs, m_extraFamilyNames)) {
+            // Respaldo en línea (online-fonts): cada fuente conserva su origen.
+            // DaFont no tiene licencia uniforme: nunca se presenta como apta
+            // para uso comercial; hay que revisar la ficha de cada fuente.
+            // La familia interna a veces difiere en espacios (`DigitalStrip`
+            // frente a `Digital Strip`): se compara sin espacios ni mayúsculas.
+            const auto norm = [](const QString &name) {
+                return name.toLower().remove(QStringLiteral(" "));
+            };
+            const QString key = norm(hit.family);
+            bool isGoogle = false;
+            for (const QString &googleName : googleFamilySlugs) {
+                if (norm(googleName) == key) {
+                    isGoogle = true;
+                    candidate.sourceUrl = QStringLiteral("https://fonts.google.com/specimen/%1")
+                        .arg(QString::fromLatin1(QUrl::toPercentEncoding(googleName)));
+                    break;
+                }
+            }
+            const bool isLeague = key.startsWith(QStringLiteral("blackout"));
+            const bool isIndestructible = key == QStringLiteral("jost") || key == QStringLiteral("jost*" )
+                                          || key.startsWith(QStringLiteral("jost "));
+            if (isLeague || isIndestructible) {
+                candidate.sourceUrl = isLeague
+                    ? QStringLiteral("https://www.theleagueofmoveabletype.com/blackout")
+                    : QStringLiteral("https://indestructibletype.com/Jost.html");
+                candidate.licenseNote = (isLeague ? QStringLiteral("The League of Moveable Type: ")
+                                                 : QStringLiteral("indestructible type: "))
+                    + tr("SIL Open Font License 1.1. Uso comercial permitido. Licencia en la carpeta de descargas.");
+            } else if (isGoogle) {
+                candidate.licenseNote = tr("Google Fonts: SIL Open Font License 1.1, uso comercial permitido.");
+            } else {
+                const auto lookup = [&key, &norm](const QHash<QString, QString> &map) {
+                    for (auto it = map.constBegin(); it != map.constEnd(); ++it) {
+                        if (norm(it.key()) == key)
+                            return it.value();
+                    }
+                    return QString();
+                };
+                const QString daSlug = lookup(daFontSlugs);
+                const QString daFullSlug = lookup(daFontFullSlugs);
+                const QString fsSlug = lookup(fontSourceSlugs);
+                const QString fshSlug = lookup(fontShareSlugs);
+                const QString oflSlug = lookup(openFontLibrarySlugs);
+                const QString fpSlug = lookup(fontPicnicSlugs);
+                const QString vvSlug = lookup(velvetyneSlugs);
+                const QString clSlug = lookup(collletttivoSlugs);
+                const QString memeSlug = lookup(fontMemeSlugs);
+                const QString fdlSlug = lookup(fontDownloadSlugs);
+                const QString fgSlug = lookup(fontGetSlugs);
+                QString sqSlug;
+                for (const QString &sqName : squirrelFamilies) {
+                    if (norm(sqName) == key) {
+                        sqSlug = sqName.toLower().replace(QStringLiteral(" "), QStringLiteral("-"));
+                        break;
+                    }
+                }
+                if (!daSlug.isEmpty() || !daFullSlug.isEmpty()) {
+                    const QString slug = daSlug.isEmpty() ? daFullSlug : daSlug;
+                    candidate.sourceUrl = QStringLiteral("https://www.dafont.com/%1.font").arg(slug);
+                    candidate.licenseNote = tr("DaFont: licencia por fuente, muchas solo para uso personal. NO es apta para uso comercial sin permiso del autor: revisa la ficha.");
+                } else if (!memeSlug.isEmpty()) {
+                    candidate.sourceUrl = QStringLiteral("https://fontmeme.com/fonts/%1-font/").arg(memeSlug);
+                    candidate.licenseNote = tr("FontMeme: licencia por fuente. Revisa la ficha antes de uso comercial.");
+                } else if (!fdlSlug.isEmpty()) {
+                    candidate.sourceUrl = QStringLiteral("https://font.download/font/%1").arg(fdlSlug);
+                    candidate.licenseNote = tr("Font.Download: licencia por fuente. Revisa la ficha antes de uso comercial.");
+                } else if (!fgSlug.isEmpty()) {
+                    candidate.sourceUrl = QStringLiteral("https://www.fontget.com/font/%1/").arg(fgSlug);
+                    candidate.licenseNote = tr("FontGet: licencia por fuente. Revisa la ficha antes de uso comercial.");
+                } else if (!sqSlug.isEmpty()) {
+                    candidate.sourceUrl = QStringLiteral("https://www.fontsquirrel.com/fonts/%1").arg(sqSlug);
+                    candidate.licenseNote = tr("Font Squirrel: verificado para uso comercial. Revisa la licencia de la ficha.");
+                } else if (!fsSlug.isEmpty()) {
+                    candidate.sourceUrl = QStringLiteral("https://fontsource.org/fonts/%1").arg(fsSlug);
+                    candidate.licenseNote = tr("Fontsource: archivo abierto de fuentes libres (OFL/Apache), TTF servido por jsDelivr. Uso comercial permitido.");
+                } else if (!fshSlug.isEmpty()) {
+                    candidate.sourceUrl = QStringLiteral("https://www.fontshare.com/fonts/%1").arg(fshSlug);
+                    candidate.licenseNote = tr("Fontshare (Indian Type Foundry): gratis para uso personal y comercial, pero no es OFL. Revisa la licencia del ZIP.");
+                } else if (!oflSlug.isEmpty()) {
+                    candidate.sourceUrl = QStringLiteral("https://fontlibrary.org/en/font/%1").arg(oflSlug);
+                    candidate.licenseNote = tr("Open Font Library: licencia libre (OFL u otra abierta). Revisa la licencia del ZIP.");
+                } else if (!fpSlug.isEmpty()) {
+                    candidate.sourceUrl = QStringLiteral("https://fontpicnic.com/fonts/%1").arg(fpSlug);
+                    candidate.licenseNote = tr("FontPicnic: archivo abierto, SIL Open Font License 1.1. Uso comercial permitido.");
+                } else if (!vvSlug.isEmpty()) {
+                    candidate.sourceUrl = QStringLiteral("https://velvetyne.fr/fonts/%1/").arg(vvSlug);
+                    candidate.licenseNote = tr("Velvetyne: SIL Open Font License 1.1. Uso comercial permitido.");
+                } else if (!clSlug.isEmpty()) {
+                    candidate.sourceUrl = QStringLiteral("https://www.collletttivo.it/typefaces/%1").arg(clSlug);
+                    candidate.licenseNote = tr("Collletttivo: SIL Open Font License 1.1. Uso comercial permitido.");
+                } else {
+                    candidate.sourceUrl = QString();
+                    candidate.licenseNote = tr("Fuente en línea: revisa la licencia de la ficha antes de uso comercial.");
+                }
+            }
+        } else {
+            candidate.sourceUrl = QString();
+            candidate.licenseNote = tr("Fuente del sistema: comprueba su licencia antes de usarla.");
+        }
         if (!dumpDir.isEmpty()) {
             // Muestra legible de las elegidas para comparar el conjunto a ojo.
             renderCandidateWithGlyphs(hit.family, hit.style, text, 48, request.vertical).image

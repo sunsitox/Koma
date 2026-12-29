@@ -41,7 +41,6 @@
 #include <QAction>
 #include <QFrame>
 #include <QMenu>
-#include <QMenuBar>
 #include <QToolBar>
 #include <QToolButton>
 #include <algorithm>
@@ -109,9 +108,8 @@ int runUiActionsCheck()
     window.resize(1040, 620);
     window.show();
     QCoreApplication::processEvents();
-    QCoreApplication::processEvents();
 
-    auto *list = window.findChild<QListWidget *>(QStringLiteral("blockList"));
+    auto *list = window.findChild<QListWidget *>();
     auto *edit = window.findChild<QToolButton *>(QStringLiteral("editMenuButton"));
     auto *card = window.findChild<QFrame *>(QStringLiteral("blocksCard"));
     auto *bar = window.findChild<QToolBar *>(QStringLiteral("mainToolBar"));
@@ -139,7 +137,7 @@ int runUiActionsCheck()
     const bool contextMenu = list->contextMenuPolicy() == Qt::CustomContextMenu;
     out << "MENU_CONTEXTUAL: " << (contextMenu ? 1 : 0) << Qt::endl;
 
-    // Las acciones de bloque tienen que estar en el desplegable y
+    // Las siete acciones de bloque tienen que estar en el desplegable y
     // habilitadas; el atajo sigue registrado en la ventana.
     int enabled = 0;
     for (QAction *action : edit->menu()->actions()) {
@@ -150,10 +148,9 @@ int runUiActionsCheck()
     out << "TAMANO_MINIMO: " << window.minimumWidth() << "x" << window.minimumHeight()
         << Qt::endl;
 
-    // Barra: Abrir imagen, Detectar, Traducir todo, Traducir bloque. El botón
-    // de icono «Leer región» no aporta texto.
-    const bool ok = editTitles.size() == 10 && enabled == 10 && cardButtons == 0
-        && contextMenu && barTitles.size() == 4;
+    // Barra: Abrir imagen, Detectar, Traducir todo, Traducir bloque, Tipografías.
+    const bool ok = editTitles.size() == 7 && enabled == 7 && cardButtons == 0
+        && contextMenu && barTitles.size() == 5;
     out << "TAMANO_MINIMO_EXIGIDO: 1040x620" << Qt::endl;
     out << "RESULTADO: " << (ok ? "OK" : "FALLO") << Qt::endl;
     return ok ? 0 : 1;
@@ -807,64 +804,6 @@ int runFontMatch(const QString &path, const QRect &crop, const QString &text)
     return 0;
 }
 
-/// Busca un equivalente de estilo en el alfabeto del idioma de destino. Sirve
-/// para comprobar la búsqueda entre abecedarios sin abrir la interfaz.
-int runFontCross(const QString &path, const QRect &crop, const QString &language,
-                 const QString &targetText, bool vertical)
-{
-    QTextStream out(stdout);
-    et::PluginManager manager;
-    manager.loadFromDirectory(QCoreApplication::applicationDirPath() + QStringLiteral("/plugins"));
-    et::IFontMatcher *matcher = manager.fontMatcher(QStringLiteral("system-fonts"));
-    if (!matcher) {
-        out << "Error: no se cargó el comparador tipográfico (system-fonts)." << Qt::endl;
-        for (const QString &diagnostic : manager.diagnostics())
-            out << "  " << diagnostic << Qt::endl;
-        return 2;
-    }
-    // Misma biblioteca que la ventana: carpeta propia y fuentes en línea.
-    if (auto *host = qobject_cast<et::IFontLibraryHost *>(dynamic_cast<QObject *>(matcher))) {
-        QStringList dirs = QSettings().value(QStringLiteral("fonts/libraryDirs")).toString()
-                               .split(QLatin1Char(';'), Qt::SkipEmptyParts);
-        dirs += et::onlineFontsDirectories(et::enabledFontProviders());
-        QString error;
-        host->setExtraFontDirectories(dirs, &error);
-    }
-    const QImage image = et::loadImageFile(path);
-    if (image.isNull()) {
-        out << "Error: no se pudo abrir la imagen " << path << Qt::endl;
-        return 2;
-    }
-    const QRect area = crop.intersected(image.rect());
-    if (area.isEmpty()) {
-        out << "Error: el recorte no es válido para esta imagen." << Qt::endl;
-        return 2;
-    }
-    et::FontMatchRequest request;
-    request.crop = image.copy(area);
-    request.vertical = vertical;
-    request.crossScript = true;
-    request.targetLanguage = language;
-    request.targetText = targetText;
-    const et::FontMatchResponse response = matcher->match(request);
-    if (!response.ok) {
-        out << "Error del comparador: " << response.error << Qt::endl;
-        return 1;
-    }
-    out << "RECORTE: " << area.width() << "x" << area.height() << " en " << area.x() << ","
-        << area.y() << (vertical ? " (vertical)" : "") << Qt::endl;
-    out << "IDIOMA DESTINO: " << language << Qt::endl;
-    out << "TEXTO DESTINO: "
-        << (targetText.isEmpty() ? QStringLiteral("(muestra del idioma)") : targetText)
-        << Qt::endl;
-    if (response.candidates.isEmpty())
-        out << "SIN EQUIVALENTES: ninguna fuente latina encaja con este estilo." << Qt::endl;
-    for (const et::FontCandidate &candidate : response.candidates)
-        out << "  " << candidate.family << "  " << qRound(candidate.score * 100) << "%"
-            << (candidate.reliable ? "" : " (parecido bajo)") << Qt::endl;
-    return 0;
-}
-
 /// Comprobación sin pantalla de la cancelación: el botón existe, se activa
 /// durante el OCR, la cancelación deja la ventana cerrable y el cierre no se
 /// bloquea. Devuelve 0 si todo se cumplió.
@@ -873,7 +812,6 @@ int checkCancelUi(const QString &imagePath)
     QTextStream out(stdout);
     MainWindow window;
     window.show();
-    QCoreApplication::processEvents();
     QCoreApplication::processEvents();
 
     auto *cancel = window.findChild<QPushButton *>(QStringLiteral("cancelButton"));
@@ -966,9 +904,7 @@ int shootWindow(const QString &outPath, const QSize &size)
     MainWindow window;
     window.resize(size);
     window.show();
-    // El layout de los docks necesita varias vueltas antes de estar estable.
-    for (int pass = 0; pass < 6; ++pass)
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 30);
+    QCoreApplication::processEvents();
     const QImage shot = grabWidget(&window);
     if (!shot.save(outPath)) {
         out << "FALLO: no se pudo guardar " << outPath << Qt::endl;
@@ -991,7 +927,6 @@ int shootImageWindow(const QString &imagePath, int blockIndex, const QString &ou
     MainWindow window;
     window.resize(size);
     window.show();
-    QCoreApplication::processEvents();
     QCoreApplication::processEvents();
     window.openPath(imagePath);
     if (!window.scanNow()) {
@@ -1028,7 +963,6 @@ int shootReadWindow(const QString &imagePath, int blockIndex, const QString &out
     MainWindow window;
     window.resize(size);
     window.show();
-    QCoreApplication::processEvents();
     QCoreApplication::processEvents();
     window.openPath(imagePath);
     if (!window.scanNow()) {
@@ -1213,7 +1147,6 @@ int runSettingsCheck(const QString &imagePath)
     MainWindow window;
     window.show();
     QCoreApplication::processEvents();
-    QCoreApplication::processEvents();
 
     auto comboOf = [](QWidget *root, const char *name) {
         return root->findChild<QComboBox *>(QString::fromLatin1(name));
@@ -1396,7 +1329,6 @@ int shootFontList(const QString &imagePath, int blockIndex, const QString &outPa
     window.resize(size);
     window.show();
     QCoreApplication::processEvents();
-    QCoreApplication::processEvents();
     window.openPath(imagePath);
 
     QMetaObject::invokeMethod(&window, "runDetection");
@@ -1453,7 +1385,6 @@ int runFontProviderCheck(const QString &outDir)
     QDir().mkpath(outDir);
     MainWindow window;
     window.show();
-    QCoreApplication::processEvents();
     QCoreApplication::processEvents();
 
     const QStringList original = et::enabledFontProviders();
@@ -1745,11 +1676,6 @@ int main(int argc, char *argv[])
     QString fontPath;
     QRect fontCrop;
     QString fontText;
-    QString fontCrossPath;
-    QRect fontCrossCrop;
-    QString fontCrossLanguage;
-    QString fontCrossText;
-    bool fontCrossVertical = false;
     QStringList benchPaths;
     QStringList fontBenchPaths;
     QString shotImage;
@@ -1802,26 +1728,6 @@ int main(int argc, char *argv[])
             headless = true;
             if (i + 1 < argc)
                 uiCheckPath = QString::fromLocal8Bit(argv[i + 1]);
-        } else if (argument == QLatin1String("--font-cross")) {
-            // --font-cross imagen x y ancho alto idioma [--vertical] [texto destino]
-            if (i + 6 < argc) {
-                fontCrossPath = QString::fromLocal8Bit(argv[i + 1]);
-                fontCrossCrop = QRect(QString::fromLocal8Bit(argv[i + 2]).toInt(),
-                                      QString::fromLocal8Bit(argv[i + 3]).toInt(),
-                                      QString::fromLocal8Bit(argv[i + 4]).toInt(),
-                                      QString::fromLocal8Bit(argv[i + 5]).toInt());
-                fontCrossLanguage = QString::fromLocal8Bit(argv[i + 6]);
-                QStringList words;
-                for (int j = i + 7; j < argc; ++j) {
-                    if (QString::fromLocal8Bit(argv[j]) == QLatin1String("--vertical")) {
-                        fontCrossVertical = true;
-                        continue;
-                    }
-                    words.append(QString::fromLocal8Bit(argv[j]));
-                }
-                fontCrossText = words.join(QLatin1Char(' '));
-                i = argc;
-            }
         } else if (argument == QLatin1String("--font-match")) {
             if (i + 5 < argc) {
                 fontPath = QString::fromLocal8Bit(argv[i + 1]);
@@ -1972,7 +1878,7 @@ int main(int argc, char *argv[])
     QCoreApplication::setApplicationName(QStringLiteral("Koma"));
     QCoreApplication::setOrganizationName(QStringLiteral("Koma"));
     migrateSettings();
-    QCoreApplication::setApplicationVersion(QStringLiteral("0.3.0"));
+    QCoreApplication::setApplicationVersion(QStringLiteral("0.2.1"));
 
     QApplication application(argc, argv);
     QApplication::setWindowIcon(QIcon(QStringLiteral(":/icons/app-icon.ico")));
@@ -2030,18 +1936,13 @@ int main(int argc, char *argv[])
         appFont.setPointSize(10);
 #endif
     application.setFont(appFont);
-    application.setStyle(QStringLiteral("Fusion"));
-    application.setStyleSheet(komaAppStyleSheet(QSettings().value(QStringLiteral("ui/style"),
-                                                                  QStringLiteral("light")).toString()));
+    application.setStyleSheet(komaAppStyleSheet());
 
     const QStringList arguments = QCoreApplication::arguments();
     if (arguments.contains(QStringLiteral("--check-plugins")))
         return checkPlugins();
     if (arguments.contains(QStringLiteral("--ui-actions-check")))
         return runUiActionsCheck();
-    if (!fontCrossPath.isEmpty())
-        return runFontCross(fontCrossPath, fontCrossCrop, fontCrossLanguage, fontCrossText,
-                            fontCrossVertical);
     if (!fontPath.isEmpty())
         return runFontMatch(fontPath, fontCrop, fontText);
     if (!fontBenchPaths.isEmpty())

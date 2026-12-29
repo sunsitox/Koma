@@ -35,128 +35,7 @@ QString defaultDictPath()
     return QCoreApplication::applicationDirPath() + QStringLiteral("/models/ppocr_keys_v1.txt");
 }
 
-/// Reescalado separable con filtro Lanczos de 3 lóbulos. Se usa solo como
-/// reintento de columnas estrechas: el suavizado de Qt (bilineal) emborrona
-/// los trazos y el modelo pierde los kana pequeños y las rayas.
-struct LanczosTable {
-    int taps = 0;
-    std::vector<int> start;
-    std::vector<float> weights;
-};
-
-double lanczosKernel(double x)
-{
-    constexpr double a = 3.0;
-    if (x <= -a || x >= a)
-        return 0.0;
-    if (std::abs(x) < 1e-9)
-        return 1.0;
-    const double pix = M_PI * x;
-    return a * std::sin(pix) * std::sin(pix / a) / (pix * pix);
-}
-
-LanczosTable buildLanczosTable(int sourceSize, int targetSize)
-{
-    constexpr int a = 3;
-    const int taps = 2 * a;
-    LanczosTable table;
-    table.taps = taps;
-    table.start.resize(static_cast<size_t>(targetSize));
-    table.weights.resize(static_cast<size_t>(targetSize) * taps);
-    const double scale = static_cast<double>(sourceSize) / targetSize;
-    for (int i = 0; i < targetSize; ++i) {
-        const double center = (i + 0.5) * scale - 0.5;
-        const int left = static_cast<int>(std::floor(center)) - (a - 1);
-        double sum = 0.0;
-        for (int k = 0; k < taps; ++k) {
-            const double w = lanczosKernel(center - (left + k));
-            table.weights[static_cast<size_t>(i) * taps + k] = static_cast<float>(w);
-            sum += w;
-        }
-        if (std::abs(sum) > 1e-9) {
-            for (int k = 0; k < taps; ++k)
-                table.weights[static_cast<size_t>(i) * taps + k] /= static_cast<float>(sum);
-        }
-        table.start[static_cast<size_t>(i)] = left;
-    }
-    return table;
-}
-
-QImage scaleLanczos(const QImage &source, int targetWidth, int targetHeight)
-{
-    const QImage in = source.convertToFormat(QImage::Format_RGB32);
-    const int sourceWidth = in.width();
-    const int sourceHeight = in.height();
-    if (sourceWidth <= 0 || sourceHeight <= 0 || targetWidth <= 0 || targetHeight <= 0)
-        return QImage();
-
-    const LanczosTable horizontal = buildLanczosTable(sourceWidth, targetWidth);
-    std::vector<float> middle(static_cast<size_t>(sourceHeight) * targetWidth * 3);
-    for (int y = 0; y < sourceHeight; ++y) {
-        const QRgb *row = reinterpret_cast<const QRgb *>(in.constScanLine(y));
-        float *dst = middle.data() + static_cast<size_t>(y) * targetWidth * 3;
-        for (int x = 0; x < targetWidth; ++x) {
-            const int left = horizontal.start[static_cast<size_t>(x)];
-            const float *w = horizontal.weights.data()
-                             + static_cast<size_t>(x) * horizontal.taps;
-            float r = 0.0f;
-            float g = 0.0f;
-            float b = 0.0f;
-            for (int k = 0; k < horizontal.taps; ++k) {
-                int j = left + k;
-                if (j < 0)
-                    j = 0;
-                else if (j >= sourceWidth)
-                    j = sourceWidth - 1;
-                const QRgb p = row[j];
-                r += static_cast<float>(qRed(p)) * w[k];
-                g += static_cast<float>(qGreen(p)) * w[k];
-                b += static_cast<float>(qBlue(p)) * w[k];
-            }
-            dst[x * 3] = r;
-            dst[x * 3 + 1] = g;
-            dst[x * 3 + 2] = b;
-        }
-    }
-
-    const LanczosTable vertical = buildLanczosTable(sourceHeight, targetHeight);
-    QImage out(targetWidth, targetHeight, QImage::Format_RGB32);
-    const auto clampByte = [](float value) {
-        return static_cast<int>(std::clamp(value + 0.5f, 0.0f, 255.0f));
-    };
-    for (int y = 0; y < targetHeight; ++y) {
-        QRgb *dst = reinterpret_cast<QRgb *>(out.scanLine(y));
-        const int top = vertical.start[static_cast<size_t>(y)];
-        const float *w = vertical.weights.data()
-                         + static_cast<size_t>(y) * vertical.taps;
-        for (int x = 0; x < targetWidth; ++x) {
-            float r = 0.0f;
-            float g = 0.0f;
-            float b = 0.0f;
-            for (int k = 0; k < vertical.taps; ++k) {
-                int j = top + k;
-                if (j < 0)
-                    j = 0;
-                else if (j >= sourceHeight)
-                    j = sourceHeight - 1;
-                const float *p = middle.data()
-                                 + (static_cast<size_t>(j) * targetWidth + x) * 3;
-                r += p[0] * w[k];
-                g += p[1] * w[k];
-                b += p[2] * w[k];
-            }
-            dst[x] = qRgb(clampByte(r), clampByte(g), clampByte(b));
-        }
-    }
-    return out;
-}
-
 } // namespace
-
-QImage lanczosResample(const QImage &source, int width, int height)
-{
-    return scaleLanczos(source, width, height);
-}
 
 void RecEngine::setPaths(const QString &runtimeDll, const QString &modelPath, const QString &dictPath)
 {
@@ -244,7 +123,7 @@ bool RecEngine::ensureLoaded(QString *error)
 }
 
 bool RecEngine::runModel(const QImage &lineCrop, int inputHeight, std::vector<float> *output,
-                         std::vector<int64_t> *outputShape, QString *error, bool lanczos)
+                         std::vector<int64_t> *outputShape, QString *error)
 {
     QString loadError;
     if (!ensureLoaded(&loadError)) {
@@ -282,14 +161,8 @@ bool RecEngine::runModel(const QImage &lineCrop, int inputHeight, std::vector<fl
     int targetWidth = static_cast<int>(
         std::lround(static_cast<double>(rgb.width()) * inputHeight / std::max(1, rgb.height())));
     targetWidth = std::clamp(targetWidth, kMinInputWidth, kMaxInputWidth);
-    if (rgb.height() != inputHeight || rgb.width() != targetWidth) {
-        if (lanczos)
-            rgb = scaleLanczos(rgb, targetWidth, inputHeight)
-                      .convertToFormat(QImage::Format_RGB888);
-        else
-            rgb = rgb.scaled(targetWidth, inputHeight, Qt::IgnoreAspectRatio,
-                             Qt::SmoothTransformation);
-    }
+    if (rgb.height() != inputHeight || rgb.width() != targetWidth)
+        rgb = rgb.scaled(targetWidth, inputHeight, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
 
     const int width = rgb.width();
     const int height = rgb.height();
@@ -318,22 +191,12 @@ bool RecEngine::runModel(const QImage &lineCrop, int inputHeight, std::vector<fl
 
 Recognition RecEngine::recognize(const QImage &lineCrop, int inputHeight)
 {
-    return recognizeImpl(lineCrop, inputHeight, false);
-}
-
-Recognition RecEngine::recognizeLanczos(const QImage &lineCrop, int inputHeight)
-{
-    return recognizeImpl(lineCrop, inputHeight, true);
-}
-
-Recognition RecEngine::recognizeImpl(const QImage &lineCrop, int inputHeight, bool lanczos)
-{
     Recognition result;
 
     std::vector<float> output;
     std::vector<int64_t> outputShape;
     QString error;
-    if (!runModel(lineCrop, inputHeight, &output, &outputShape, &error, lanczos)) {
+    if (!runModel(lineCrop, inputHeight, &output, &outputShape, &error)) {
         result.error = error;
         return result;
     }
