@@ -205,8 +205,32 @@ code {
 }
 
 .hero-inner {
-  max-width: 860px;
-  text-align: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 2.5rem;
+  align-items: center;
+  max-width: 1180px;
+}
+
+.hero-copy {
+  text-align: left;
+}
+
+.hero-shot {
+  margin: 0;
+  padding: 0.6rem;
+  background: var(--white);
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 8px 8px 0 var(--ink);
+  overflow: hidden;
+}
+
+.hero-shot img {
+  width: 100%;
+  height: auto;
+  border-radius: 6px;
+  display: block;
 }
 
 .hero-pill {
@@ -233,7 +257,7 @@ code {
 
 .hero-lead {
   max-width: 56ch;
-  margin: 0 auto 1.9rem;
+  margin: 0 0 1.9rem;
   color: var(--muted);
   font-size: clamp(1.03rem, 1.3vw, 1.15rem);
   line-height: 1.6;
@@ -242,7 +266,7 @@ code {
 .hero-actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 0.8rem;
   margin-bottom: 1.3rem;
 }
@@ -502,6 +526,23 @@ code {
 
 /* Responsive */
 @media (max-width: 860px) {
+  .hero-inner {
+    grid-template-columns: 1fr;
+    gap: 2rem;
+  }
+
+  .hero-copy {
+    text-align: center;
+  }
+
+  .hero-lead {
+    margin-inline: auto;
+  }
+
+  .hero-actions {
+    justify-content: center;
+  }
+
   .feature-grid,
   .steps {
     grid-template-columns: 1fr;
