@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Koma — El texto de tu cómic, listo para traducir</title>
   <meta name="description" content="Koma lee los bocadillos de tu cómic con OCR local, conserva las coordenadas de cada bloque y te deja corregir, traducir y exportar el texto. Gratis para Windows." />
-  <meta name="theme-color" content="#f7f3e8" />
+  <meta name="theme-color" content="#f3efe2" />
   <meta property="og:title" content="Koma — El texto de tu cómic, listo para traducir" />
   <meta property="og:description" content="OCR local para cómics y manga. Corrige, traduce y exporta textos con coordenadas para maquetar en tu programa de edición." />
   <meta property="og:type" content="website" />
@@ -13,7 +13,7 @@
   <link rel="icon" type="image/svg+xml" href="app-icon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Public+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Manrope:wght@400;500;600&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -52,6 +52,7 @@
         </div>
         <figure class="hero-shot">
           <img src="img/ventana.png" alt="Captura de Koma mostrando la transcripción y traducción de una página de cómic" loading="eager" />
+          <figcaption class="coord-readout">x: 124  y: 88  w: 312  h: 46</figcaption>
         </figure>
       </div>
     </section>
@@ -64,7 +65,7 @@
         </div>
 
         <div class="feature-grid">
-          <article class="feature">
+          <article class="feature feature-blue">
             <h3>Lee sin internet</h3>
             <p>
               OCR local con PP-OCRv5 y ONNX Runtime. Modo automático y seis idiomas:
@@ -72,7 +73,7 @@
               lecturas alternativas por línea.
             </p>
           </article>
-          <article class="feature">
+          <article class="feature feature-red">
             <h3>Ordena y traduce</h3>
             <p>
               Agrupa las líneas de cada globo, separa bloques, añade regiones a mano y
@@ -80,7 +81,7 @@
               DeepL, Microsoft Edge o LibreTranslate.
             </p>
           </article>
-          <article class="feature">
+          <article class="feature feature-yellow">
             <h3>Exporta y maqueta</h3>
             <p>
               Guarda un proyecto <code>.koma.json</code> y un informe TXT en UTF-8 con
@@ -133,12 +134,11 @@
             sin permisos de administrador e incluye los modelos base del OCR.
           </p>
         </div>
-        <div class="download-action">
-          <!-- Sube el instalador a esta carpeta con ese nombre o cambia el href por la URL de tu release. -->
+        <div class="workorder">
           <a class="btn btn-yellow" href="Koma-0.3.1-win64-setup.exe" download="Koma-0.3.1-win64-setup.exe">
             Descargar instalador
           </a>
-          <span class="file-name">Koma-0.3.1-win64-setup.exe</span>
+          <span class="file-name">Koma-0.3.1-win64-setup.exe · 66.6 MB</span>
         </div>
       </div>
     </section>
