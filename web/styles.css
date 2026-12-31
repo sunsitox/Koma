@@ -192,6 +192,17 @@ code {
   font-weight: 500;
 }
 
+.header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.lang-toggle {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+}
+
 .nav-links a {
   text-decoration: none;
 }
