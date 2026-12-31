@@ -198,9 +198,28 @@ code {
   gap: 0.6rem;
 }
 
-.lang-toggle {
+.lang-select-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.5rem;
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  background: var(--panel);
   font-family: var(--font-mono);
   font-size: 0.8rem;
+}
+
+.lang-label {
+  color: var(--muted);
+}
+
+.lang-select {
+  border: none;
+  background: transparent;
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
 }
 
 .nav-links a {

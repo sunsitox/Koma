@@ -27,7 +27,13 @@
         <a href="#preguntas" data-i18n="nav.faq">Preguntas</a>
       </nav>
       <div class="header-actions">
-        <button id="lang-toggle" class="btn btn-small lang-toggle" type="button" aria-label="Change language">EN</button>
+        <label class="lang-select-wrap" aria-label="Idioma">
+          <span class="lang-label" aria-hidden="true">Idioma</span>
+          <select id="lang-select" class="lang-select">
+            <option value="es">ES</option>
+            <option value="en">EN</option>
+          </select>
+        </label>
         <a class="btn btn-small" href="#descarga" data-i18n="nav.download">Descargar</a>
       </div>
     </div>
@@ -281,7 +287,7 @@
       }
     };
 
-    const toggle = document.getElementById("lang-toggle");
+    const select = document.getElementById("lang-select");
     let lang = "es";
 
     function applyLang(next) {
@@ -292,11 +298,11 @@
         const key = el.getAttribute("data-i18n");
         if (dict[key]) el.textContent = dict[key];
       });
-      toggle.textContent = lang === "es" ? "EN" : "ES";
+      select.value = lang;
     }
 
-    toggle.addEventListener("click", () => {
-      applyLang(lang === "es" ? "en" : "es");
+    select.addEventListener("change", (e) => {
+      applyLang(e.target.value);
     });
   </script>
 </body>
