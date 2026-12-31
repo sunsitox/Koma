@@ -330,11 +330,23 @@
         if (dict[key]) el.textContent = dict[key];
       });
       select.value = lang;
+      try { localStorage.setItem("koma-lang", lang); } catch (e) {}
     }
 
     select.addEventListener("change", (e) => {
       applyLang(e.target.value);
     });
+
+    let initial = "es";
+    try {
+      const saved = localStorage.getItem("koma-lang");
+      if (saved === "es" || saved === "en") initial = saved;
+      else if (navigator.language && navigator.language.toLowerCase().startsWith("es")) initial = "es";
+      else initial = "en";
+    } catch (e) {
+      initial = (navigator.language && navigator.language.toLowerCase().startsWith("es")) ? "es" : "en";
+    }
+    applyLang(initial);
   </script>
 </body>
 </html>
