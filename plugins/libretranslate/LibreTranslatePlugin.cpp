@@ -34,6 +34,8 @@ QString normalizeEndpoint(QString endpoint)
 
 QStringList LibreTranslatePlugin::languages() const
 {
+    // Lista de partida: las variantes dependen del servidor configurado. El
+    // código elegido se envía tal cual en «target».
     return {QStringLiteral("auto"), QStringLiteral("en"), QStringLiteral("es"),
             QStringLiteral("fr"),  QStringLiteral("de"), QStringLiteral("it"),
             QStringLiteral("pt"),  QStringLiteral("ja"), QStringLiteral("zh"),

@@ -75,6 +75,8 @@ public:
     QString uiLanguage() const;
     /// Estilo de la interfaz: "light" (predeterminado) o "dark".
     QString uiStyle() const;
+    /// Tamaño de letra de la interfaz en puntos (8-24, 10 de fábrica).
+    int uiFontSize() const;
 
 signals:
     /// El usuario pulsó «Aplicar»: los valores actuales se guardan y se usan
@@ -89,6 +91,7 @@ private:
     QSpinBox *m_fontResultLimit = nullptr;
     QComboBox *m_language = nullptr;
     QComboBox *m_style = nullptr;
+    QSpinBox *m_uiFontSize = nullptr;
     QComboBox *m_translationProvider = nullptr;
     QComboBox *m_ocrProvider = nullptr;
     QComboBox *m_exporter = nullptr;

@@ -83,8 +83,7 @@ More captures (the split-block view and a printed paragraph example) are in
 - UTF-8 TXT report with each text and its coordinates in the image.
 - Interface in English and Spanish, and a single main window (no console
   window).
-- Console modes for automation and checks: `--ocr`, `--ocr-alternatives`,
-  `--ocr-score`, `--download-fonts`, `--check-plugins`,
+- Console modes for automation and checks: `--ocr`, `--ocr-alternatives`, `--ocr-score`, `--download-fonts`, `--check-plugins`,
   `--translation-check`, `--ui-blocks`, `--font-bench` and others.
 
 ### Current limitations
@@ -286,8 +285,7 @@ impreso) en `docs/capturas-ocr/` y en [docs/ALCANCE-OCR.md](docs/ALCANCE-OCR.md)
   correcciones.
 - Informe TXT en UTF-8 con cada texto y sus coordenadas en la imagen.
 - Interfaz en inglés y español, y una sola ventana principal (sin consola).
-- Modos de consola para automatizar y comprobar: `--ocr`, `--ocr-alternatives`,
-  `--ocr-score`, `--download-fonts`, `--check-plugins`,
+- Modos de consola para automatizar y comprobar: `--ocr`, `--ocr-alternatives`, `--ocr-score`, `--download-fonts`, `--check-plugins`,
   `--translation-check`, `--ui-blocks`, `--font-bench` y otros.
 
 ### Limitaciones actuales

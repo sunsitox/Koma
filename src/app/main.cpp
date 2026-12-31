@@ -150,10 +150,11 @@ int runUiActionsCheck()
     out << "TAMANO_MINIMO: " << window.minimumWidth() << "x" << window.minimumHeight()
         << Qt::endl;
 
-    // Barra: Abrir imagen, Detectar, Traducir todo, Traducir bloque. El botón
-    // de icono «Leer región» no aporta texto.
+    // Barra: Abrir imagen, Abrir proyecto (ambos como icono), Detectar,
+    // Traducir todo, Traducir bloque. El botón de icono «Leer región» y el
+    // desplegable «Editar» (widget) no aportan texto.
     const bool ok = editTitles.size() == 10 && enabled == 10 && cardButtons == 0
-        && contextMenu && barTitles.size() == 4;
+        && contextMenu && barTitles.size() == 5;
     out << "TAMANO_MINIMO_EXIGIDO: 1040x620" << Qt::endl;
     out << "RESULTADO: " << (ok ? "OK" : "FALLO") << Qt::endl;
     return ok ? 0 : 1;
@@ -215,7 +216,7 @@ int runOcr(const QString &path, const QString &language, int alternatives = 1)
 
     et::IOcrProvider *provider = manager.ocrProvider(QStringLiteral("onnx-ocr"));
     if (!provider) {
-        out << "Error: no se cargó el plugin de OCR (onnx-ocr)." << Qt::endl;
+        out << "Error: no se cargó el plugin de OCR." << Qt::endl;
         for (const QString &diagnostic : manager.diagnostics())
             out << "  " << diagnostic << Qt::endl;
         return 2;
@@ -412,7 +413,7 @@ int runOcrScore(const QString &directory, const QString &language)
     manager.loadFromDirectory(QCoreApplication::applicationDirPath() + QStringLiteral("/plugins"));
     et::IOcrProvider *provider = manager.ocrProvider(QStringLiteral("onnx-ocr"));
     if (!provider) {
-        out << "Error: no se cargó el plugin de OCR (onnx-ocr)." << Qt::endl;
+        out << "Error: no se cargó el plugin de OCR." << Qt::endl;
         return 2;
     }
 
@@ -489,7 +490,7 @@ int runBench(const QStringList &paths, const QString &language)
 
     et::IOcrProvider *provider = manager.ocrProvider(QStringLiteral("onnx-ocr"));
     if (!provider) {
-        out << "Error: no se cargó el plugin de OCR (onnx-ocr)." << Qt::endl;
+        out << "Error: no se cargó el plugin de OCR." << Qt::endl;
         return 2;
     }
 
@@ -1297,12 +1298,18 @@ int runSettingsCheck(const QString &imagePath)
     // 1. Cambiar OCR y traductor, pulsar Aplicar y luego Cancelar: los valores
     //    deben quedar aplicados aunque el diálogo se cierre con Cancelar.
     runDialog(2, otherOcr, QStringLiteral("#next"));
+    // Cada motor tiene sus propios códigos de español: «es» en Google o DeepL,
+    // «es-ES»/«es-MX» en Edge. Todos cuentan como español.
+    auto isSpanish = [](const QString &code) {
+        return code == QLatin1String("es") || code == QLatin1String("es-ES")
+               || code == QLatin1String("es-MX");
+    };
     // El cambio ya está aplicado y guardado; Cancelar solo cierra el diálogo.
     const bool applied = window.ocrProviderId() == chosenOcr
         && window.translationProviderId() == chosenTranslation
         && chosenTranslation != initialTranslation
         && window.sourceLanguageId() == QLatin1String("en")
-        && window.targetLanguageId() == QLatin1String("es");
+        && isSpanish(window.targetLanguageId());
     out << "TRAS_APLICAR_CANCELAR: ocr=" << window.ocrProviderId()
         << " traductor=" << window.translationProviderId()
         << " origen=" << window.sourceLanguageId()
@@ -1326,7 +1333,7 @@ int runSettingsCheck(const QString &imagePath)
         persisted = restarted.ocrProviderId() == chosenOcr
             && restarted.translationProviderId() == chosenTranslation
             && restarted.sourceLanguageId() == QLatin1String("en")
-            && restarted.targetLanguageId() == QLatin1String("es");
+            && isSpanish(restarted.targetLanguageId());
         out << "TRAS_REINICIO: ocr=" << restarted.ocrProviderId()
             << " traductor=" << restarted.translationProviderId()
             << " origen=" << restarted.sourceLanguageId()
@@ -1624,8 +1631,8 @@ int shootSettings(const QString &outPath, int tab)
     if (translation) {
         for (const QString &code : translation->languages()) {
             if (code != QLatin1String("auto"))
-                setup.targetLanguages.append({code, code});
-            setup.sourceLanguages.append({code, code});
+                setup.targetLanguages.append({code, languageDisplayName(code)});
+            setup.sourceLanguages.append({code, languageDisplayName(code)});
         }
     }
     setup.ocrLanguage = setup.ocrLanguages.isEmpty() ? QString() : setup.ocrLanguages.first().id;
@@ -1972,7 +1979,7 @@ int main(int argc, char *argv[])
     QCoreApplication::setApplicationName(QStringLiteral("Koma"));
     QCoreApplication::setOrganizationName(QStringLiteral("Koma"));
     migrateSettings();
-    QCoreApplication::setApplicationVersion(QStringLiteral("0.3.0"));
+    QCoreApplication::setApplicationVersion(QStringLiteral("0.3.1"));
 
     QApplication application(argc, argv);
     QApplication::setWindowIcon(QIcon(QStringLiteral(":/icons/app-icon.ico")));
@@ -2021,12 +2028,14 @@ int main(int argc, char *argv[])
 
     // Un tamaño de letra legible en toda la app (ventana y diálogos) y el
     // mismo look para los avisos y Ajustes, que antes salían sin estilo.
+    // La fuente de la interfaz se mantiene fija: el tamaño configurable se
+    // aplica solo a los textos del panel de detalles (transcripción/traducción).
 #ifdef Q_OS_WIN
     QFont appFont(QStringLiteral("Segoe UI"));
     appFont.setPointSize(10);
 #else
     QFont appFont = QFontDatabase::systemFont(QFontDatabase::GeneralFont);
-    if (appFont.pointSize() > 0 && appFont.pointSize() < 10)
+    if (appFont.pointSize() <= 0 || appFont.pointSize() < 10)
         appFont.setPointSize(10);
 #endif
     application.setFont(appFont);

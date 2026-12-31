@@ -91,7 +91,10 @@ bool looksLikeSplitOcrText(const QString &text)
     if (tokens.size() < 2)
         return false;
     int fragments = 0;
-    for (const QString &token : tokens) {
+    bool hasShortNeighbour = false;
+    QVector<int> shortToken(tokens.size(), 0);
+    for (int index = 0; index < tokens.size(); ++index) {
+        const QString &token = tokens.at(index);
         int letters = 0;
         for (const QChar character : token) {
             if (character.isLetter())
@@ -104,10 +107,21 @@ bool looksLikeSplitOcrText(const QString &text)
             if (only != QLatin1Char('a') && only != QLatin1Char('i'))
                 return true;
         }
-        if (letters <= 2 && letters == token.size())
+        if (letters <= 2 && letters == token.size()) {
             ++fragments;
+            shortToken[index] = 1;
+        }
     }
-    return tokens.size() >= 3 && fragments * 2 >= tokens.size();
+    // Una palabra normal de dos letras («WE», «TO», «GO») no es un trozo de
+    // palabra: solo se sospecha de partición cuando hay dos trozos cortos
+    // seguidos, como en «FI N ISH ED».
+    for (int index = 1; index < shortToken.size(); ++index) {
+        if (shortToken.at(index) && shortToken.at(index - 1)) {
+            hasShortNeighbour = true;
+            break;
+        }
+    }
+    return tokens.size() >= 3 && fragments * 2 >= tokens.size() && hasShortNeighbour;
 }
 constexpr int kCandidateBudget = 800;  ///< Estilos rasterizados tras el prefiltro.
 constexpr double kAspectWindow = 2.2;  ///< Solo descarta lo que no puede corresponder.
@@ -495,8 +509,59 @@ QImage coverageFromImage(const QImage &source, int letters = 0)
         }
         return 255;
     };
-    const int darkest = levelAt(0.004);
-    const int lightest = levelAt(0.996);
+    int darkest = levelAt(0.004);
+    int lightest = levelAt(0.996);
+    // El umbral de Otsu separa tinta y fondo. Los percentiles 0,4/99,6 fallan
+    // cuando el trazo es fino o la imagen trae ruido: la cola del ruido del
+    // fondo entra como «lo más oscuro», el rango se encoge y cada mota pasa a
+    // ser tinta; el recorte entero parece tinta y se pierde la proporción real
+    // de la letra. Con el nivel medio de cada clase el ruido queda fuera.
+    qint64 sumAll = 0;
+    for (int value = 0; value < 256; ++value)
+        sumAll += static_cast<qint64>(value) * histogram[value];
+    qint64 weightLow = 0;
+    qint64 sumLow = 0;
+    double bestVariance = -1.0;
+    int otsu = -1;
+    for (int value = 0; value < 256; ++value) {
+        weightLow += histogram[value];
+        if (weightLow == 0)
+            continue;
+        const qint64 weightHigh = total - weightLow;
+        if (weightHigh == 0)
+            break;
+        sumLow += static_cast<qint64>(value) * histogram[value];
+        const double meanLow = static_cast<double>(sumLow) / weightLow;
+        const double meanHigh =
+            static_cast<double>(sumAll - sumLow) / weightHigh;
+        const double variance = static_cast<double>(weightLow) * weightHigh
+            * (meanLow - meanHigh) * (meanLow - meanHigh);
+        if (variance > bestVariance) {
+            bestVariance = variance;
+            otsu = value;
+        }
+    }
+    if (otsu >= 0) {
+        qint64 lowCount = 0;
+        qint64 lowSum = 0;
+        qint64 highCount = 0;
+        qint64 highSum = 0;
+        for (int value = 0; value < 256; ++value) {
+            if (value <= otsu) {
+                lowCount += histogram[value];
+                lowSum += static_cast<qint64>(value) * histogram[value];
+            } else {
+                highCount += histogram[value];
+                highSum += static_cast<qint64>(value) * histogram[value];
+            }
+        }
+        if (lowCount > 0 && highCount > 0) {
+            darkest = static_cast<int>(std::lround(
+                static_cast<double>(lowSum) / lowCount));
+            lightest = static_cast<int>(std::lround(
+                static_cast<double>(highSum) / highCount));
+        }
+    }
     if (lightest - darkest < 12)
         return {}; // Sin contraste: no hay texto que comparar.
 
@@ -3399,7 +3464,7 @@ void FontMatcherPlugin::loadShapeCache()
     quint32 magic = 0;
     quint32 version = 0;
     in >> magic >> version;
-    if (magic != 0x45544654u || version != 29)
+    if (magic != 0x45544654u || version != 30)
         return;
     QByteArray folder;
     QByteArray families;
@@ -3437,7 +3502,7 @@ void FontMatcherPlugin::saveShapeCache() const
         return;
     QDataStream out(&file);
     out.setVersion(QDataStream::Qt_6_0);
-    out << quint32(0x45544654u) << quint32(29);
+    out << quint32(0x45544654u) << quint32(30);
     out << m_scanFolderSignature << m_scanFamiliesHash;
     out << quint32(m_shapesByKey.size());
     for (auto key = m_shapesByKey.constBegin(); key != m_shapesByKey.constEnd(); ++key) {
@@ -3544,6 +3609,7 @@ FontMatchResponse FontMatcherPlugin::match(const FontMatchRequest &request)
     // de las letras. La máscara de tinta clara interior deja solo las letras.
     QImage targetCoverage = coverageFromImage(targetCrop, letterCount);
     bool usedLightFill = false;
+    QImage lightFillImage;
     QImage lightInk = et::detail::lightFillBinary(targetCrop, true);
     if (!lightInk.isNull()) {
         // Solo si la tinta clara ocupa una parte de verdad del recorte: en un
@@ -3558,11 +3624,22 @@ FontMatchResponse FontMatcherPlugin::match(const FontMatchRequest &request)
         const qint64 total = static_cast<qint64>(lightInk.width()) * lightInk.height();
         if (ink * 100 >= total * 12) {
             lightInk.invertPixels(); // tinta blanca (255) sobre fondo negro (0)
-            targetCoverage = lightInk;
+            lightFillImage = lightInk;
             usedLightFill = true;
         }
     }
     TextShapes target = analyzeCoverage(targetCoverage, kGlyphHeight, true, 170, cjk, letterCount);
+    // El relleno claro puede activarse por error: sobre un fondo claro con
+    // ruido, las motas que superan el umbral parecen relleno interior. Si la
+    // lectura normal ya da una línea válida, se queda como objetivo y el
+    // relleno claro se prueba como una variante más; solo se usa como objetivo
+    // principal si la lectura normal no sirvió. Así el recorte original no se
+    // pierde y una fuente de contorno fino sigue comparándose con su forma.
+    if (!target.line.valid && !lightFillImage.isNull()) {
+        targetCoverage = lightFillImage;
+        target = analyzeCoverage(targetCoverage, kGlyphHeight, true, 170, cjk, letterCount);
+        lightFillImage = QImage();
+    }
     if (qEnvironmentVariableIsSet("ET_FONT_DEBUG") && target.line.valid)
         fprintf(stdout, "OBJETIVO aspecto=%.3f densidad=%.3f alto=%d trazos=%d\n",
                 target.line.aspect, target.line.density, target.line.nativeHeight,
@@ -3589,6 +3666,14 @@ FontMatchResponse FontMatcherPlugin::match(const FontMatchRequest &request)
     QVector<TextShapes> targetVariants;
     int lightFillHeight = 0;
     targetVariants.append(target);
+    if (!lightFillImage.isNull()) {
+        const TextShapes lightShapes =
+            analyzeCoverage(lightFillImage, kGlyphHeight, true, 170, cjk, letterCount);
+        if (lightShapes.line.valid && lightShapes.runs.size() >= 3) {
+            targetVariants.append(lightShapes);
+            lightFillHeight = lightShapes.line.nativeHeight;
+        }
+    }
     if (!usedLightFill && target.line.valid && target.line.nativeHeight >= 12) {
         const int radius = std::clamp(qRound(target.line.nativeHeight / 24.0), 1, 3);
         const QImage eroded = erodeInk(targetCoverage, radius);
@@ -3748,7 +3833,10 @@ FontMatchResponse FontMatcherPlugin::match(const FontMatchRequest &request)
             std::vector<Entry> &out = perFamily[raw];
             int accepted = 0;
             for (const QString &style : database.styles(family)) {
-                if (accepted >= 4)
+                // Una familia con muchos estilos (Light Italic, Semibold Italic,
+                // Bold Italic...) tiene que poder comparar el estilo exacto: con
+                // el corte en 4 se quedaba fuera y la familia no se reconocía.
+                if (accepted >= 16)
                     break;
                 if (useCache) {
                     const auto hit = cachedRecords.constFind(scanKey(family, style));
@@ -3902,8 +3990,11 @@ FontMatchResponse FontMatcherPlugin::match(const FontMatchRequest &request)
     // comparar el mismo cuerpo y la misma separación entre letras.
     if (lightFillHeight > 0 && lightFillHeight < renderInkHeight)
         renderInkHeight = std::clamp(lightFillHeight, 10, 96);
-    if (entries.size() > static_cast<size_t>(kCandidateBudget))
-        entries.resize(kCandidateBudget);
+    // Primero se comparan los estilos con proporción más parecida. Si con
+    // ellos no se llega a una coincidencia fiable, se comparan también los
+    // demás: las fuentes raras suelen quedar fuera de esa primera lista.
+    const size_t firstPass = std::min(entries.size(),
+                                      static_cast<size_t>(kCandidateBudget));
 
     if (qEnvironmentVariableIsSet("ET_FONT_STATS"))
         fprintf(stdout, "TARGET peso=%.3f incl=%.3f aspecto=%.2f trazos=%d umbral=%.1f\n",
@@ -4127,7 +4218,7 @@ FontMatchResponse FontMatcherPlugin::match(const FontMatchRequest &request)
     // En paralelo: cada estilo se rasteriza y se compara sin tocar a los demás.
     // Cada hilo escribe su propio hueco y los resultados se unen en el mismo
     // orden, así que el ranking no cambia respecto a un solo hilo.
-    parallelFor(entries.size(), [&](size_t begin, size_t end) {
+    const auto evaluateEntries = [&](size_t begin, size_t end) {
         for (size_t raw = begin; raw < end; ++raw) {
             if (workerCancelled.load(std::memory_order_relaxed))
                 return;
@@ -4170,9 +4261,31 @@ FontMatchResponse FontMatcherPlugin::match(const FontMatchRequest &request)
             measured[index].aspect = record.aspect;
             measured[index].ok = true;
         }
-    });
+    };
+    parallelFor(firstPass, [&](size_t begin, size_t end) { evaluateEntries(begin, end); });
     if (workerCancelled.load())
         return cancelledResponse();
+    if (firstPass < entries.size()) {
+        double bestSoFar = 0.0;
+        for (size_t index = 0; index < firstPass; ++index) {
+            if (measured[index].ok)
+                bestSoFar = std::max(bestSoFar, measured[index].hit.score);
+        }
+        // Sin una coincidencia clara (o sin ninguna candidata) se compara el
+        // resto del catálogo. Las fuentes de fantasía y las de proporción
+        // atípica suelen estar más allá de los 800 estilos más probables.
+        if (bestSoFar < kReliableScore) {
+            const size_t rest = entries.size() - firstPass;
+            if (qEnvironmentVariableIsSet("ET_FONT_STATS"))
+                fprintf(stdout, "SEGUNDA PASADA: mejor=%.3f, %d estilos restantes\n",
+                        bestSoFar, static_cast<int>(rest));
+            parallelFor(rest, [&](size_t begin, size_t end) {
+                evaluateEntries(firstPass + begin, firstPass + end);
+            });
+            if (workerCancelled.load())
+                return cancelledResponse();
+        }
+    }
 
     // Espacios: si el texto lleva espacios, se evalúan también las mejores
     // candidatas con los espacios suprimidos (palabras pegadas) y se toma la

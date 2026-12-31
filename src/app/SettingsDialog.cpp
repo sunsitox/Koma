@@ -50,6 +50,32 @@ QScrollArea *scrollable(QWidget *page, QWidget *parent)
     return area;
 }
 
+/// Código base de un idioma: «es-ES» y «es_MX» cuentan como «es».
+QString baseLanguage(const QString &code)
+{
+    QString lower = code.trimmed().toLower();
+    const int dash = lower.indexOf(QLatin1Char('-'));
+    if (dash >= 0)
+        lower = lower.left(dash);
+    const int underscore = lower.indexOf(QLatin1Char('_'));
+    if (underscore >= 0)
+        lower = lower.left(underscore);
+    return lower;
+}
+
+int findLanguageIndex(const QComboBox *combo, const QString &wanted)
+{
+    int index = combo->findData(wanted);
+    if (index >= 0 || wanted.isEmpty())
+        return index;
+    const QString base = baseLanguage(wanted);
+    for (int i = 0; i < combo->count(); ++i) {
+        if (baseLanguage(combo->itemData(i).toString()) == base)
+            return i;
+    }
+    return -1;
+}
+
 } // namespace
 
 SettingsDialog::SettingsDialog(QWidget *parent,
@@ -84,10 +110,19 @@ SettingsDialog::SettingsDialog(QWidget *parent,
     m_style->setCurrentIndex(m_style->findData(savedStyle) >= 0
                                  ? m_style->findData(savedStyle) : 0);
 
+    m_uiFontSize = new QSpinBox(this);
+    m_uiFontSize->setObjectName(QStringLiteral("settingsUiFontSize"));
+    m_uiFontSize->setRange(8, 24);
+    m_uiFontSize->setValue(qBound(8, settings.value(QStringLiteral("ui/fontSize"), 10).toInt(), 24));
+    m_uiFontSize->setSuffix(tr(" pt"));
+    m_uiFontSize->setMinimumWidth(90);
+    m_uiFontSize->setToolTip(tr("Aumenta el texto de transcripción y traducción en el panel de detalles."));
+
     // --- Pestaña General: idioma y servidor de traducción.
     auto *languageForm = new QFormLayout;
     languageForm->addRow(tr("Language / Idioma:"), m_language);
     languageForm->addRow(tr("Estilo:"), m_style);
+    languageForm->addRow(tr("Tamaño de letra:"), m_uiFontSize);
     auto *languageBox = new QGroupBox(tr("Language / Idioma"), this);
     languageBox->setLayout(languageForm);
     languageBox->layout()->addWidget(
@@ -194,6 +229,56 @@ SettingsDialog::SettingsDialog(QWidget *parent,
     connect(m_translationProvider, &QComboBox::currentIndexChanged, this,
             updateServerFields);
     updateServerFields();
+    // El origen y el destino son los del motor elegido: al cambiarlo se
+    // rehacen sus listas. Cada motor recuerda sus idiomas; si el idioma
+    // anterior no existe en el motor nuevo (por ejemplo «es-MX» en Google),
+    // se elige una variante del mismo idioma.
+    QString activeProvider = m_translationProvider->currentData().toString();
+    connect(m_translationProvider, &QComboBox::currentIndexChanged, this,
+            [this, providers, activeProvider]() mutable {
+        const QString newProvider = m_translationProvider->currentData().toString();
+        const QString previousSource = m_sourceLanguage->currentData().toString();
+        const QString previousTarget = m_targetLanguage->currentData().toString();
+        if (activeProvider != newProvider && !previousSource.isEmpty())
+            rememberProviderLanguages(activeProvider, previousSource, previousTarget);
+        activeProvider = newProvider;
+        QStringList languages;
+        for (auto *provider : providers) {
+            if (provider && provider->id() == m_translationProvider->currentData().toString()) {
+                languages = provider->languages();
+                break;
+            }
+        }
+        if (languages.isEmpty())
+            languages = {QStringLiteral("auto"), QStringLiteral("en"), QStringLiteral("es")};
+        m_sourceLanguage->clear();
+        m_targetLanguage->clear();
+        bool hasAuto = false;
+        for (const QString &code : languages) {
+            if (code == QLatin1String("auto")) {
+                m_sourceLanguage->addItem(languageDisplayName(code), code);
+                hasAuto = true;
+                continue;
+            }
+            m_sourceLanguage->addItem(languageDisplayName(code), code);
+            m_targetLanguage->addItem(languageDisplayName(code), code);
+        }
+        if (!hasAuto)
+            m_sourceLanguage->insertItem(0, languageDisplayName(QStringLiteral("auto")),
+                                         QStringLiteral("auto"));
+        const QString rememberedSource = rememberedProviderLanguage(newProvider, false);
+        const QString rememberedTarget = rememberedProviderLanguage(newProvider, true);
+        const QString wantedSource =
+            rememberedSource.isEmpty() ? previousSource : rememberedSource;
+        const QString wantedTarget =
+            rememberedTarget.isEmpty() ? previousTarget : rememberedTarget;
+        const int sourceIndex = findLanguageIndex(m_sourceLanguage, wantedSource);
+        m_sourceLanguage->setCurrentIndex(sourceIndex >= 0 ? sourceIndex : 0);
+        int targetIndex = findLanguageIndex(m_targetLanguage, wantedTarget);
+        if (targetIndex < 0)
+            targetIndex = findLanguageIndex(m_targetLanguage, QStringLiteral("es"));
+        m_targetLanguage->setCurrentIndex(targetIndex >= 0 ? targetIndex : 0);
+    });
     auto *translationBox = new QGroupBox(tr("Traducción"), this);
     translationBox->setLayout(translationForm);
     translationBox->layout()->addWidget(
@@ -493,6 +578,11 @@ QString SettingsDialog::uiLanguage() const
 QString SettingsDialog::uiStyle() const
 {
     return m_style ? m_style->currentData().toString() : QStringLiteral("light");
+}
+
+int SettingsDialog::uiFontSize() const
+{
+    return m_uiFontSize ? qBound(8, m_uiFontSize->value(), 24) : 10;
 }
 
 QStringList SettingsDialog::fontDirectories() const

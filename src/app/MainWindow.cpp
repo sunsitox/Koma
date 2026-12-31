@@ -110,7 +110,6 @@ QSpinBox::up-arrow, QDoubleSpinBox::up-arrow { image: url(:/icons/spin-up-dark.p
 QSpinBox::down-arrow, QDoubleSpinBox::down-arrow { image: url(:/icons/spin-down-dark.png); width: 10px; height: 6px; }
 QComboBox:focus, QLineEdit:focus, QTextEdit:focus { border: 1px solid #4c7dff; }
 QComboBox { min-height: 22px; }
-QTextEdit { font-size: 10pt; }
 QComboBox::drop-down { border: none; width: 22px; }
 QComboBox QAbstractItemView { background: #ffffff; color: #1d2330; border: 1px solid #d7dce6; selection-background-color: #2f6fed; selection-color: #ffffff; outline: none; }
 QAbstractItemView { background: #ffffff; color: #1d2330; alternate-background-color: #f6f7fa; }
@@ -217,7 +216,6 @@ QSpinBox::up-arrow, QDoubleSpinBox::up-arrow { image: url(:/icons/spin-up-light.
 QSpinBox::down-arrow, QDoubleSpinBox::down-arrow { image: url(:/icons/spin-down-light.png); width: 10px; height: 6px; }
 QComboBox:focus, QLineEdit:focus, QTextEdit:focus { border: 1px solid #2f6fed; }
 QComboBox { min-height: 22px; }
-QTextEdit { font-size: 10pt; }
 QComboBox::drop-down { border: none; width: 22px; }
 QComboBox QAbstractItemView { background: #ffffff; color: #1d2330; border: 1px solid #d7dce6; selection-background-color: #2f6fed; selection-color: #ffffff; outline: none; }
 QAbstractItemView { background: #ffffff; color: #1d2330; alternate-background-color: #f6f7fa; }
@@ -382,25 +380,6 @@ QString statusMark(et::BlockStatus status)
     return QStringLiteral("•");
 }
 
-QString languageDisplayName(const QString &code)
-{
-    static const QHash<QString, QString> names = {
-        {QStringLiteral("auto"), QObject::tr("Automático")},
-        {QStringLiteral("en"), QObject::tr("Inglés")},
-        {QStringLiteral("es"), QObject::tr("Español")},
-        {QStringLiteral("fr"), QObject::tr("Francés")},
-        {QStringLiteral("de"), QObject::tr("Alemán")},
-        {QStringLiteral("it"), QObject::tr("Italiano")},
-        {QStringLiteral("pt"), QObject::tr("Portugués")},
-        {QStringLiteral("ja"), QObject::tr("Japonés")},
-        {QStringLiteral("ko"), QObject::tr("Coreano")},
-        {QStringLiteral("zh"), QObject::tr("Chino")},
-        {QStringLiteral("ru"), QObject::tr("Ruso")},
-    };
-    const auto it = names.constFind(code);
-    return it != names.constEnd() ? it.value() : code.toUpper();
-}
-
 /// Código base de un idioma: «es-ES» y «es_MX» cuentan como «es».
 QString baseLanguageCode(QString language)
 {
@@ -500,6 +479,87 @@ QString crossPreviewTextForBlock(const et::TextBlock &block, const QString &targ
 }
 
 } // namespace
+
+QString rememberedProviderLanguage(const QString &providerId, bool target)
+{
+    if (providerId.isEmpty())
+        return QString();
+    QSettings settings;
+    return settings.value(QStringLiteral("translation/languages/%1/%2")
+                              .arg(providerId, target ? QStringLiteral("target")
+                                                      : QStringLiteral("source")))
+        .toString();
+}
+
+void rememberProviderLanguages(const QString &providerId, const QString &source,
+                               const QString &target)
+{
+    QSettings settings;
+    if (!source.isEmpty())
+        settings.setValue(QStringLiteral("translation/source"), source);
+    if (!target.isEmpty())
+        settings.setValue(QStringLiteral("translation/target"), target);
+    if (providerId.isEmpty())
+        return;
+    if (!source.isEmpty())
+        settings.setValue(QStringLiteral("translation/languages/%1/source").arg(providerId),
+                          source);
+    if (!target.isEmpty())
+        settings.setValue(QStringLiteral("translation/languages/%1/target").arg(providerId),
+                          target);
+}
+
+QString languageDisplayName(const QString &code)
+{
+    static const QHash<QString, QString> names = {
+        {QStringLiteral("auto"), QObject::tr("Automático")},
+        {QStringLiteral("en"), QObject::tr("Inglés")},
+        {QStringLiteral("es"), QObject::tr("Español")},
+        {QStringLiteral("es-ES"), QObject::tr("Español (España)")},
+        {QStringLiteral("es-MX"), QObject::tr("Español (México)")},
+        {QStringLiteral("es-419"), QObject::tr("Español (Latinoamérica)")},
+        {QStringLiteral("en-GB"), QObject::tr("Inglés (Reino Unido)")},
+        {QStringLiteral("en-US"), QObject::tr("Inglés (EE. UU.)")},
+        {QStringLiteral("fr-CA"), QObject::tr("Francés (Canadá)")},
+        {QStringLiteral("fr"), QObject::tr("Francés")},
+        {QStringLiteral("de"), QObject::tr("Alemán")},
+        {QStringLiteral("it"), QObject::tr("Italiano")},
+        {QStringLiteral("pt"), QObject::tr("Portugués")},
+        {QStringLiteral("pt-PT"), QObject::tr("Portugués (Portugal)")},
+        {QStringLiteral("pt-BR"), QObject::tr("Portugués (Brasil)")},
+        {QStringLiteral("ja"), QObject::tr("Japonés")},
+        {QStringLiteral("ko"), QObject::tr("Coreano")},
+        {QStringLiteral("zh"), QObject::tr("Chino")},
+        {QStringLiteral("zh-Hans"), QObject::tr("Chino simplificado")},
+        {QStringLiteral("zh-Hant"), QObject::tr("Chino tradicional")},
+        {QStringLiteral("ru"), QObject::tr("Ruso")},
+        {QStringLiteral("ar"), QObject::tr("Árabe")},
+        {QStringLiteral("bg"), QObject::tr("Búlgaro")},
+        {QStringLiteral("cs"), QObject::tr("Checo")},
+        {QStringLiteral("da"), QObject::tr("Danés")},
+        {QStringLiteral("nl"), QObject::tr("Neerlandés")},
+        {QStringLiteral("et"), QObject::tr("Estonio")},
+        {QStringLiteral("fi"), QObject::tr("Finés")},
+        {QStringLiteral("el"), QObject::tr("Griego")},
+        {QStringLiteral("he"), QObject::tr("Hebreo")},
+        {QStringLiteral("hu"), QObject::tr("Húngaro")},
+        {QStringLiteral("id"), QObject::tr("Indonesio")},
+        {QStringLiteral("lv"), QObject::tr("Letón")},
+        {QStringLiteral("lt"), QObject::tr("Lituano")},
+        {QStringLiteral("nb"), QObject::tr("Noruego")},
+        {QStringLiteral("pl"), QObject::tr("Polaco")},
+        {QStringLiteral("ro"), QObject::tr("Rumano")},
+        {QStringLiteral("sk"), QObject::tr("Eslovaco")},
+        {QStringLiteral("sl"), QObject::tr("Esloveno")},
+        {QStringLiteral("sv"), QObject::tr("Sueco")},
+        {QStringLiteral("th"), QObject::tr("Tailandés")},
+        {QStringLiteral("tr"), QObject::tr("Turco")},
+        {QStringLiteral("uk"), QObject::tr("Ucraniano")},
+        {QStringLiteral("vi"), QObject::tr("Vietnamita")},
+    };
+    const auto it = names.constFind(code);
+    return it != names.constEnd() ? it.value() : code.toUpper();
+}
 
 class DocSnapshotCommand : public QUndoCommand
 {
@@ -796,7 +856,19 @@ void MainWindow::buildMenus()
     toolbar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     // La barra solo lleva el flujo principal. Guardar y exportar viven en
     // Archivo; editar los bloques, en el desplegable y en el menú contextual.
-    toolbar->addAction(openImageAction);
+    // Abrir imagen y abrir proyecto van como iconos, no como texto; el texto
+    // queda en el tooltip y en el menú Archivo.
+    auto addIconOnlyAction = [this, toolbar](QAction *action, const QString &kind) {
+        action->setIcon(makeToolIcon(kind));
+        toolbar->addAction(action);
+        if (auto *button = qobject_cast<QToolButton *>(toolbar->widgetForAction(action))) {
+            button->setToolButtonStyle(Qt::ToolButtonIconOnly);
+            button->setProperty("iconKind", kind);
+            button->setIcon(makeToolIcon(kind));
+        }
+    };
+    addIconOnlyAction(openImageAction, QStringLiteral("open-image"));
+    addIconOnlyAction(openProjectAction, QStringLiteral("open-project"));
     toolbar->addSeparator();
     toolbar->addAction(detectAction);
     if (auto *button = qobject_cast<QToolButton *>(toolbar->widgetForAction(detectAction)))
@@ -960,6 +1032,29 @@ QIcon MainWindow::makeToolIcon(const QString &kind) const
         painter.setFont(f);
         painter.drawText(QRectF(1, 1, 18, 18), Qt::AlignCenter, QStringLiteral("A"));
         painter.drawLine(QPointF(4.5, 16.5), QPointF(15.5, 16.5));
+    } else if (kind == QLatin1String("open-image")) {
+        painter.setPen(QPen(toolIconColor, 1.5));
+        painter.drawRoundedRect(QRectF(2.5, 4, 15, 12), 1.8, 1.8);
+        painter.drawEllipse(QPointF(7, 8), 1.3, 1.3);
+        QPainterPath hills;
+        hills.moveTo(QPointF(4, 14.5));
+        hills.lineTo(QPointF(8.2, 10.2));
+        hills.lineTo(QPointF(10.6, 12.6));
+        hills.lineTo(QPointF(13, 10.4));
+        hills.lineTo(QPointF(16, 14.5));
+        painter.drawPath(hills);
+    } else if (kind == QLatin1String("open-project")) {
+        painter.setPen(QPen(toolIconColor, 1.5));
+        QPainterPath folder;
+        folder.moveTo(QPointF(2.5, 6));
+        folder.lineTo(QPointF(2.5, 15.5));
+        folder.lineTo(QPointF(17.5, 15.5));
+        folder.lineTo(QPointF(17.5, 7.5));
+        folder.lineTo(QPointF(10, 7.5));
+        folder.lineTo(QPointF(8.5, 5));
+        folder.lineTo(QPointF(2.5, 5));
+        folder.closeSubpath();
+        painter.drawPath(folder);
     }
     painter.end();
     return QIcon(pixmap);
@@ -1171,6 +1266,7 @@ void MainWindow::buildUi()
     auto *fontsPanel = new QWidget(this);
     fontsPanel->setObjectName(QStringLiteral("fontsPanel"));
     auto *fontsLayout = new QVBoxLayout(fontsPanel);
+    m_fontsLayout = fontsLayout;
     fontsLayout->setContentsMargins(10, 8, 10, 10);
     fontsLayout->setSpacing(6);
     auto *fontsTitle = new QLabel(tr("Tipografías"), fontsPanel);
@@ -1193,8 +1289,9 @@ void MainWindow::buildUi()
     m_fontsLabel->setOpenExternalLinks(true);
     m_fontsLabel->setTextFormat(Qt::RichText);
     m_fontsLabel->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+    m_fontsLabel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
     m_fontsLabel->setObjectName(QStringLiteral("fontsLabel"));
-    fontsLayout->addWidget(m_fontsLabel);
+    fontsLayout->addWidget(m_fontsLabel, 0);
 
     // Conjunto de candidatas: nombre y muestra de cada fuente, en una lista
     // desplazable para que quepan muchas comparaciones a la vez.
@@ -1213,8 +1310,7 @@ void MainWindow::buildUi()
     m_fontListLayout->setSpacing(4);
     m_fontListLayout->addStretch(1);
     m_fontScroll->setWidget(m_fontList);
-    fontsLayout->addWidget(m_fontScroll, 0);
-    fontsLayout->addStretch(1);
+    fontsLayout->addWidget(m_fontScroll, 1);
 
     connect(m_originalEdit, &QTextEdit::textChanged, this, &MainWindow::onOriginalEdited);
     connect(m_translationEdit, &QTextEdit::textChanged, this, &MainWindow::onTranslationEdited);
@@ -1553,6 +1649,9 @@ void MainWindow::buildUi()
     m_detailsDock = detailDock;
     m_fontsDock = fontsDock;
 
+    // Tamaño de letra solo para los textos del panel de detalles.
+    applyDetailsTextSize(qBound(8, QSettings().value(QStringLiteral("ui/fontSize"), 10).toInt(), 24));
+
     auto *resetLayoutAction = new QAction(tr("Restablecer diseno"), this);
     resetLayoutAction->setStatusTip(tr("Vuelve a colocar los paneles en su posicion inicial."));
     connect(resetLayoutAction, &QAction::triggered, this, [this, toolsDock, panelsDock, blocksDock, detailDock, fontsDock, blocksPanelButton, detailPanelButton, fontsPanelButton] {
@@ -1814,8 +1913,13 @@ void MainWindow::refreshProviderCombos()
 
 void MainWindow::refreshLanguageCombos()
 {
+    const QString ongoingProvider = m_translationCombo->currentData().toString();
     const QString previousSource = m_sourceLangCombo->currentData().toString();
     const QString previousTarget = m_targetLangCombo->currentData().toString();
+    // Lo elegido en el motor que se deja queda guardado para ese motor.
+    if (!m_activeTranslationProvider.isEmpty() && !previousSource.isEmpty())
+        rememberProviderLanguages(m_activeTranslationProvider, previousSource, previousTarget);
+    m_activeTranslationProvider = ongoingProvider;
 
     QStringList languages;
     if (const auto *provider =
@@ -1840,20 +1944,51 @@ void MainWindow::refreshLanguageCombos()
         m_sourceLangCombo->insertItem(0, languageDisplayName(QStringLiteral("auto")),
                                       QStringLiteral("auto"));
 
-    // Sin selección previa (arranque), se usa la guardada en Ajustes.
+    // Si el código no existe en el motor nuevo, se busca una variante del
+    // mismo idioma: «es-MX» en Google pasa a «es» y «es» en Edge pasa a
+    // «es-ES», que es el español de España.
+    auto findLanguage = [](const QComboBox *combo, const QString &wanted) {
+        int index = combo->findData(wanted);
+        if (index >= 0 || wanted.isEmpty())
+            return index;
+        const QString base = baseLanguageCode(wanted);
+        for (int i = 0; i < combo->count(); ++i) {
+            if (baseLanguageCode(combo->itemData(i).toString()) == base)
+                return i;
+        }
+        return -1;
+    };
+
+    // Cada motor recuerda sus propios idiomas: al volver a un motor se
+    // recupera lo que tenía. Si es la primera vez, se conserva lo que estaba
+    // elegido; en el arranque, lo guardado en Ajustes.
     QSettings savedLanguages;
-    const QString wantedSource = previousSource.isEmpty()
-        ? savedLanguages.value(QStringLiteral("translation/source"), QStringLiteral("auto")).toString()
-        : previousSource;
-    const QString wantedTarget = previousTarget.isEmpty()
-        ? savedLanguages.value(QStringLiteral("translation/target"), QStringLiteral("es")).toString()
-        : previousTarget;
-    const int sourceIndex = m_sourceLangCombo->findData(wantedSource);
+    const QString savedSource =
+        savedLanguages.value(QStringLiteral("translation/source"), QStringLiteral("auto")).toString();
+    const QString savedTarget =
+        savedLanguages.value(QStringLiteral("translation/target"), QStringLiteral("es")).toString();
+    const QString rememberedSource = rememberedProviderLanguage(ongoingProvider, false);
+    const QString rememberedTarget = rememberedProviderLanguage(ongoingProvider, true);
+    QString wantedSource;
+    QString wantedTarget;
+    if (!rememberedSource.isEmpty() || !rememberedTarget.isEmpty()) {
+        wantedSource = rememberedSource.isEmpty() ? savedSource : rememberedSource;
+        wantedTarget = rememberedTarget.isEmpty() ? savedTarget : rememberedTarget;
+    } else {
+        wantedSource = previousSource.isEmpty() ? savedSource : previousSource;
+        wantedTarget = previousTarget.isEmpty() ? savedTarget : previousTarget;
+    }
+    const int sourceIndex = findLanguage(m_sourceLangCombo, wantedSource);
     m_sourceLangCombo->setCurrentIndex(sourceIndex >= 0 ? sourceIndex : 0);
-    int targetIndex = m_targetLangCombo->findData(wantedTarget);
+    int targetIndex = findLanguage(m_targetLangCombo, wantedTarget);
     if (targetIndex < 0)
-        targetIndex = m_targetLangCombo->findData(QStringLiteral("es"));
+        targetIndex = findLanguage(m_targetLangCombo, QStringLiteral("es"));
     m_targetLangCombo->setCurrentIndex(targetIndex >= 0 ? targetIndex : 0);
+    const QString resolvedSource = m_sourceLangCombo->currentData().toString();
+    const QString resolvedTarget = m_targetLangCombo->currentData().toString();
+    m_document.setSourceLanguage(resolvedSource);
+    m_document.setTargetLanguage(resolvedTarget);
+    rememberProviderLanguages(ongoingProvider, resolvedSource, resolvedTarget);
     m_updatingUi = false;
 }
 
@@ -1923,6 +2058,19 @@ void MainWindow::updateBlockGeometryLabel()
                                     info.mid(1).join(QStringLiteral(" · ")).toHtmlEscaped()));
 }
 
+void MainWindow::applyDetailsTextSize(int pointSize)
+{
+    // Solo los textos de transcripción y traducción crecen con el control.
+    const int size = qBound(8, pointSize, 24);
+    for (QTextEdit *edit : {m_originalEdit, m_translationEdit}) {
+        if (edit) {
+            QFont font = edit->font();
+            font.setPointSize(size);
+            edit->setFont(font);
+        }
+    }
+}
+
 void MainWindow::refreshBlockDetails()
 {
     const int index = currentIndex();
@@ -1960,6 +2108,13 @@ void MainWindow::refreshBlockDetails()
         m_translationEdit->clear();
         updateBlockGeometryLabel();
         m_fontsLabel->setText(tr("Sin sugerencias todavía."));
+        m_fontsLabel->setAlignment(Qt::AlignCenter);
+        m_fontsLabel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
+        if (m_fontScroll)
+            m_fontScroll->setVisible(false);
+        m_fontsLayout->setStretchFactor(m_fontsLabel, 1);
+        if (m_fontScroll)
+            m_fontsLayout->setStretchFactor(m_fontScroll, 0);
         if (m_alternativesList)
             m_alternativesList->clear();
         if (m_alternativesBox)
@@ -1996,7 +2151,21 @@ void MainWindow::refreshBlockDetails()
         const bool hasCrossFonts = !m_crossFonts.isEmpty();
         if (!hasNormalFonts && !hasCrossFonts) {
             m_fontsLabel->setText(tr("Sin sugerencias todavía."));
+            m_fontsLabel->setAlignment(Qt::AlignCenter);
+            m_fontsLabel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
+            if (m_fontScroll)
+                m_fontScroll->setVisible(false);
+            m_fontsLayout->setStretchFactor(m_fontsLabel, 1);
+            if (m_fontScroll)
+                m_fontsLayout->setStretchFactor(m_fontScroll, 0);
         } else {
+            m_fontsLabel->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+            m_fontsLabel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+            if (m_fontScroll)
+                m_fontScroll->setVisible(true);
+            m_fontsLayout->setStretchFactor(m_fontsLabel, 0);
+            if (m_fontScroll)
+                m_fontsLayout->setStretchFactor(m_fontScroll, 1);
             if (hasNormalFonts) {
                 // 60 % ya es una muestra útil para probar en el texto, aunque no
                 // llegue al 75 % que se exige para llamarla coincidencia sostenida.
@@ -2114,7 +2283,8 @@ void MainWindow::addFontPreviewRow(const QString &title, const QString &detail,
     // suspensivos y la nota de licencia pasa a una segunda línea. Antes una
     // altura fija recortaba las notas largas.
     auto *row = new QWidget(m_fontList);
-    row->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
+    row->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
+    row->setMinimumWidth(0);
     row->setObjectName(QStringLiteral("fontPreviewRow"));
     auto *layout = new QHBoxLayout(row);
     layout->setContentsMargins(12, 8, 12, 8);
@@ -2124,14 +2294,15 @@ void MainWindow::addFontPreviewRow(const QString &title, const QString &detail,
     labels->setContentsMargins(0, 0, 0, 0);
     labels->setSpacing(2);
     auto *titleLabel = new QLabel(row);
-    titleLabel->setFixedWidth(170);
+    titleLabel->setMaximumWidth(150);
+    titleLabel->setMinimumWidth(0);
     titleLabel->setWordWrap(false);
     titleLabel->setAlignment(Qt::AlignLeft | Qt::AlignBottom);
     titleLabel->setTextFormat(Qt::RichText);
     titleLabel->setOpenExternalLinks(true);
     QFont tf = titleLabel->font(); tf.setBold(true); titleLabel->setFont(tf);
     const QString shortTitle =
-        QFontMetrics(titleLabel->font()).elidedText(title, Qt::ElideRight, 159);
+        QFontMetrics(titleLabel->font()).elidedText(title, Qt::ElideRight, 140);
     titleLabel->setToolTip(title);
     titleLabel->setText(sourceUrl.isEmpty()
                             ? shortTitle.toHtmlEscaped()
@@ -2153,7 +2324,8 @@ void MainWindow::addFontPreviewRow(const QString &title, const QString &detail,
     }
     if (!detailHtml.isEmpty()) {
         auto *detailLabel = new QLabel(row);
-        detailLabel->setFixedWidth(165);
+        detailLabel->setMaximumWidth(140);
+        detailLabel->setMinimumWidth(0);
         detailLabel->setWordWrap(true);
         detailLabel->setTextFormat(Qt::RichText);
         detailLabel->setObjectName(QStringLiteral("hintLabel"));
@@ -2168,11 +2340,12 @@ void MainWindow::addFontPreviewRow(const QString &title, const QString &detail,
     auto *sampleLabel = new QLabel(row);
     sampleLabel->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     sampleLabel->setMinimumWidth(0);
+    sampleLabel->setScaledContents(true);
     sampleLabel->setObjectName(QStringLiteral("fontSampleLabel"));
     if (sample.isNull()) {
         sampleLabel->setText(tr("Sin muestra"));
     } else {
-        sampleLabel->setFixedSize(sample.width(), sample.height());
+        sampleLabel->setMaximumSize(sample.width(), sample.height());
         sampleLabel->setPixmap(QPixmap::fromImage(sample));
     }
     layout->addWidget(sampleLabel, 1);
@@ -2184,7 +2357,8 @@ void MainWindow::addFontPreviewRow(const QString &title, const QString &detail,
         buttonBox->setSpacing(4);
 
         auto *installBtn = new QPushButton(tr("Instalar"), row);
-        installBtn->setFixedWidth(74);
+        installBtn->setMaximumWidth(68);
+        installBtn->setMinimumWidth(0);
         installBtn->setEnabled(!et::isFontInstalled(family));
         connect(installBtn, &QPushButton::clicked, this, [this, family, installBtn]() {
             const QString path = et::findFontFilePath(family);
@@ -2205,7 +2379,8 @@ void MainWindow::addFontPreviewRow(const QString &title, const QString &detail,
 
         auto *moreBtn = new QToolButton(row);
         moreBtn->setText(QStringLiteral("⋯"));
-        moreBtn->setFixedWidth(74);
+        moreBtn->setMaximumWidth(68);
+        moreBtn->setMinimumWidth(0);
         auto *menu = new QMenu(moreBtn);
         auto *uninstallAction = menu->addAction(tr("Desinstalar"));
         connect(uninstallAction, &QAction::triggered, this, [this, family, installBtn]() {
@@ -2567,6 +2742,10 @@ void MainWindow::onLanguagesChanged()
         return;
     m_document.setSourceLanguage(m_sourceLangCombo->currentData().toString());
     m_document.setTargetLanguage(m_targetLangCombo->currentData().toString());
+    // El idioma elegido se recuerda para este motor y al volver a abrir la
+    // aplicación.
+    rememberProviderLanguages(m_activeTranslationProvider, m_document.sourceLanguage(),
+                              m_document.targetLanguage());
     updateWindowTitle();
     // El idioma de destino decide el alfabeto de la búsqueda de estilo; si
     // cambia, se descartan los equivalentes calculados para el anterior.
@@ -3945,14 +4124,20 @@ void MainWindow::applySettings(const SettingsDialog &dialog)
         settings.value(QStringLiteral("ui/language"), QStringLiteral("en")).toString();
     const QString previousStyle =
         settings.value(QStringLiteral("ui/style"), QStringLiteral("light")).toString();
+    const int previousFontSize =
+        settings.value(QStringLiteral("ui/fontSize"), 10).toInt();
     settings.setValue(QStringLiteral("ui/language"), dialog.uiLanguage());
     settings.setValue(QStringLiteral("ui/style"), dialog.uiStyle());
+    settings.setValue(QStringLiteral("ui/fontSize"), dialog.uiFontSize());
     if (previousStyle != dialog.uiStyle()) {
         const QString sheet = appStyleSheet(dialog.uiStyle());
         if (auto *app = qobject_cast<QApplication *>(QCoreApplication::instance()))
             app->setStyleSheet(sheet);
         setStyleSheet(sheet);
         refreshToolIcons();
+    }
+    if (previousFontSize != dialog.uiFontSize()) {
+        applyDetailsTextSize(dialog.uiFontSize());
     }
     settings.setValue(QStringLiteral("translation/provider"), dialog.translationProvider());
     const int providerIndex = m_translationCombo->findData(dialog.translationProvider());
@@ -3979,6 +4164,8 @@ void MainWindow::applySettings(const SettingsDialog &dialog)
     selectCombo(m_ocrLangCombo, dialog.ocrLanguage());
     selectCombo(m_sourceLangCombo, dialog.sourceLanguage());
     selectCombo(m_targetLangCombo, dialog.targetLanguage());
+    rememberProviderLanguages(dialog.translationProvider(), dialog.sourceLanguage(),
+                              dialog.targetLanguage());
     settings.setValue(QStringLiteral("translation/endpoint"), dialog.endpoint());
     settings.setValue(QStringLiteral("fonts/libraryDirs"),
                       dialog.fontDirectories().join(QLatin1Char(';')));

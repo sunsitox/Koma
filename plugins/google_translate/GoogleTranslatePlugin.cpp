@@ -21,6 +21,7 @@ constexpr int kTimeoutMs = 30000;
 
 QStringList GoogleTranslatePlugin::languages() const
 {
+    // Google no tiene variantes de español: «es» sirve para todos los países.
     return {QStringLiteral("auto"), QStringLiteral("en"), QStringLiteral("es"),
             QStringLiteral("fr"),  QStringLiteral("de"), QStringLiteral("it"),
             QStringLiteral("pt"),  QStringLiteral("ja"), QStringLiteral("zh"),

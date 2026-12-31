@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Koma — El texto de tu cómic, listo para traducir</title>
+  <meta name="description" content="Koma lee los bocadillos de tu cómic con OCR local, conserva las coordenadas de cada bloque y te deja corregir, traducir y exportar el texto. Gratis para Windows." />
+  <meta name="theme-color" content="#f7f3e8" />
+  <meta property="og:title" content="Koma — El texto de tu cómic, listo para traducir" />
+  <meta property="og:description" content="OCR local para cómics y manga. Corrige, traduce y exporta textos con coordenadas para maquetar en tu programa de edición." />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="es_ES" />
+  <link rel="icon" type="image/svg+xml" href="app-icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Public+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#contenido">Saltar al contenido</a>
+
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand" href="#inicio" aria-label="Koma, inicio">
+        <img src="app-icon.svg" alt="" width="40" height="40" />
+        <span class="brand-name">Koma</span>
+      </a>
+      <nav class="nav-links" aria-label="Secciones">
+        <a href="#funciones">Funciones</a>
+        <a href="#como-funciona">Cómo funciona</a>
+        <a href="#preguntas">Preguntas</a>
+      </nav>
+      <a class="btn btn-small" href="#descarga">Descargar</a>
+    </div>
+  </header>
+
+  <main id="contenido">
+    <section class="hero" id="inicio">
+      <div class="container hero-inner">
+        <p class="hero-pill">Koma 0.2.0 para Windows</p>
+        <h1>El texto de tu cómic, listo para traducir.</h1>
+        <p class="hero-lead">
+          Koma lee los bocadillos con OCR local, guarda las coordenadas de cada bloque
+          y te deja corregir y traducir el texto. La imagen original no se toca.
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-blue" href="#descarga">Descargar Koma 0.2.0</a>
+          <a class="btn btn-plain" href="#funciones">Ver funciones</a>
+        </div>
+        <p class="hero-meta">Windows 10 y 11 · 64 bits · Instalador de 69 MB</p>
+      </div>
+    </section>
+
+    <section class="section" id="funciones">
+      <div class="container">
+        <div class="section-head">
+          <h2>Qué hace Koma</h2>
+          <p>Lo necesario para preparar el texto antes de maquetar.</p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="feature">
+            <h3>Lee sin internet</h3>
+            <p>
+              OCR local con PP-OCRv5 y ONNX Runtime. Modo automático y seis idiomas:
+              español, inglés, japonés, chino, coreano y ruso. Puedes pedir hasta tres
+              lecturas alternativas por línea.
+            </p>
+          </article>
+          <article class="feature">
+            <h3>Ordena y traduce</h3>
+            <p>
+              Agrupa las líneas de cada globo, separa bloques, añade regiones a mano y
+              ajusta el orden de lectura. Traduce toda la página o un bloque con Google,
+              DeepL, Microsoft Edge o LibreTranslate.
+            </p>
+          </article>
+          <article class="feature">
+            <h3>Exporta y maqueta</h3>
+            <p>
+              Guarda un proyecto <code>.koma.json</code> y un informe TXT en UTF-8 con
+              textos, coordenadas y confianza del OCR. Koma no modifica la imagen:
+              terminas la edición en Photoshop, Krita, Clip Studio o tu programa habitual.
+            </p>
+          </article>
+        </div>
+
+        <p class="note">
+          Koma abre PNG, JPG, BMP, GIF y WebP, una imagen a la vez. No abre CBZ, CBR ni
+          PDF y no incluye deshacer: guarda el proyecto para conservar los cambios.
+        </p>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="como-funciona">
+      <div class="container">
+        <div class="section-head">
+          <h2>Cómo funciona</h2>
+          <p>De la página al guion en tres pasos.</p>
+        </div>
+
+        <ol class="steps">
+          <li>
+            <span class="step-num" aria-hidden="true">01</span>
+            <h3>Abre tu página</h3>
+            <p>Arrastra una imagen y Koma detecta las zonas de texto y su inclinación.</p>
+          </li>
+          <li>
+            <span class="step-num" aria-hidden="true">02</span>
+            <h3>Corrige y traduce</h3>
+            <p>Revisa la transcripción, elige una lectura alternativa si hace falta y traduce.</p>
+          </li>
+          <li>
+            <span class="step-num" aria-hidden="true">03</span>
+            <h3>Exporta</h3>
+            <p>Guarda el proyecto y el informe TXT con las coordenadas para maquetar.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="download" id="descarga">
+      <div class="container download-inner">
+        <div>
+          <h2>Descarga Koma 0.2.0</h2>
+          <p>
+            Instalador para Windows 10 u 11 de 64 bits. Se instala para el usuario actual
+            sin permisos de administrador e incluye los modelos base del OCR.
+          </p>
+        </div>
+        <div class="download-action">
+          <!-- Sube el instalador a esta carpeta con ese nombre o cambia el href por la URL de tu release. -->
+          <a class="btn btn-yellow" href="Koma-0.2.0-win64-setup.exe" download="Koma-0.2.0-win64-setup.exe">
+            Descargar instalador
+          </a>
+          <span class="file-name">Koma-0.2.0-win64-setup.exe</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="preguntas">
+      <div class="container faq-wrap">
+        <div class="section-head">
+          <h2>Preguntas frecuentes</h2>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary>¿Koma borra o limpia el texto de la imagen?</summary>
+            <p>No. Koma nunca modifica la imagen. Extrae el texto y exporta las coordenadas para que tú hagas la edición en tu programa.</p>
+          </details>
+          <details class="faq-item">
+            <summary>¿Necesito internet o una clave de API?</summary>
+            <p>El OCR funciona sin internet. Para traducir, Google, DeepL y Microsoft Edge tienen opción gratuita sin clave; LibreTranslate usa tu servidor o clave.</p>
+          </details>
+          <details class="faq-item">
+            <summary>¿En qué idiomas está?</summary>
+            <p>La interfaz está en español e inglés. El OCR admite modo automático, español, inglés, japonés, chino, coreano y ruso.</p>
+          </details>
+          <details class="faq-item">
+            <summary>¿Qué archivos exporta?</summary>
+            <p>Un proyecto <code>.koma.json</code> para seguir trabajando y un informe TXT en UTF-8 con textos, traducciones y coordenadas en píxeles.</p>
+          </details>
+          <details class="faq-item">
+            <summary>¿Puedo usar las fuentes que sugiere?</summary>
+            <p>Depende de cada fuente. El catálogo incluido trae sus licencias y los sitios en línea tienen condiciones distintas; revisa la licencia antes de un uso comercial.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="app-icon.svg" alt="" width="32" height="32" />
+        <span>Koma 0.2.0</span>
+      </div>
+      <p>Windows 10 y 11 de 64 bits · Qt 6, PP-OCRv5 y ONNX Runtime</p>
+      <div class="footer-support">
+        <a href="https://www.paypal.com/donate/?hosted_button_id=RFS4N2WEXAQD8" target="_blank" rel="noopener noreferrer">Apoyar con PayPal</a>
+        <script type='text/javascript' src='https://storage.ko-fi.com/cdn/widget/Widget_2.js'></script>
+        <script type='text/javascript'>kofiwidget2.init('Support me on Ko-fi', '#72a4f2', 'Y8Y6ISA5W');kofiwidget2.draw();</script>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

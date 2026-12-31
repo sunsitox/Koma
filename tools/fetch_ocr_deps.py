@@ -79,7 +79,6 @@ DICT_URL = (
     "https://raw.githubusercontent.com/PaddlePaddle/PaddleOCR/main/"
     "ppocr/utils/ppocr_keys_v1.txt"
 )
-
 ROOT = Path(__file__).resolve().parent.parent
 DEPS = ROOT / ".deps"
 ORT_DIR = DEPS / "onnxruntime"

@@ -285,3 +285,47 @@ Arranque: `Koma.exe --check-plugins` → `OK: base lista`.
   `NOT WEARING ONE OE THOSE`). El proyecto no es un repositorio git, no hay
   commit de línea base; ya fallaban en las ejecuciones anteriores a FontSpace
   con el mismo resultado (54/3/6).
+
+## Recorte completo de rótulos grandes (2026-12-29)
+
+Causa de los resultados sin parecido en las páginas grandes
+`a/Starbreaker in - The Perfect Fit 1..4.png` (6444x8970): la caja que devuelve
+el detector es una banda fina (cerca de la mitad del alto de la letra) y, en
+letra grande, el margen fijo de 15 px de `textCropRect` no alcanzaba: el bloque
+recortaba por arriba, abajo y en los extremos. El comparador recibía letras
+mutiladas (y, al tocar el borde, invertía la tinta y solo veía las
+contraformas), por eso proponía tipografías que no se parecían. En líneas
+ladeadas, `fittedLineQuad` y la franja del OCR también calculaban el grosor a
+partir de esa banda fina y recortaban el trazo.
+
+Cambios en `plugins/onnx_ocr/OnnxOcrPlugin.cpp`:
+- `textCropRect`: en cajas de más de 20 px el margen crece con la caja
+  (`0.8 * alto`, máx. 200 px) y el recorte se ajusta también en horizontal a la
+  tinta de la banda elegida. La letra pequeña conserva su recorte calibrado.
+- `fittedLineQuad` y la franja orientada del OCR piden una franja generosa
+  (alto suficiente para la letra y margen a los lados); `textCropRect` se queda
+  con la banda de tinta central.
+
+Bench de tipografías (`--font-bench`) sobre las cuatro páginas nuevas:
+
+| Página | Bloques | Media | Fiables (≥60%) | Utilizables ≥8 letras |
+|---|---:|---:|---:|---:|
+| 1 (antes) | 10 | 35% | 1 | 3 bloques, media 33% |
+| 1 (después) | 7 | 64% | 5 | 2 bloques, media 81% |
+| 2 (después) | 9 | 64% | 5 | 3 bloques, media 79% |
+| 3 (después) | 3 | 68% | 3 | 3 bloques, media 68% |
+| 4 (después) | 7 | 77% | 6 | 2 bloques, media 82% |
+
+Ejemplos de la página 1 (antes → después): `GOODNESS MY DISGUISE` 31% → 69%,
+`COSTUME AND THRIFT` 36% → 82%, `STORE IN HELL TOOK` 26% → 78%,
+`SCOURING EVERY` 28% → 75%, `PIECES ARE TINY` 33% → 65% y `MOST OF THESE`
+26% → 81%. Los rótulos pasan de fuentes sin relación (DK Drop Dead Gorgeous,
+CCKillJoy) a rotulación cercana (CCVictorySpeechLower, CCSamaritanLower,
+Wild Words, Atama...).
+
+Comprobación: `--ocr-score tests/ocr-corpus` 80/80 (100 %) y
+`--ocr-score tests/ocr-corpus-lang/en --lang en` 20/20 (100 %).
+
+Queda por debajo el rótulo de color sobre dibujo (`SLEEPING`, 35%) y el logotipo
+del título (`LOSTR`, 23%): no son letra negra sobre fondo liso y su máscara de
+tinta no está resuelta.

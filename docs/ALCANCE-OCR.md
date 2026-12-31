@@ -439,3 +439,4 @@ Corpus existente: `--ocr-score tests/ocr-corpus` = 80/80 (100 %) en la raíz;
    (grupo C).
 4. Cobertura: texto curvo, contraste, tipografías (grupo A).
 5. Rendimiento: paralelo y GPU (grupo E).
+

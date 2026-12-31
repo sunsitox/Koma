@@ -411,7 +411,11 @@ QRect textCropRect(const QImage &image, const QRect &box)
         if (box.height() <= 20)
             padX = padY = std::clamp(std::max(4, box.height()), 4, 240);
         else
-            padX = padY = std::clamp(std::max(4, box.height() / 4), 4, 15);
+            // En letra grande la caja del detector mide cerca de la mitad del
+            // glifo: un margen fijo de 15 px cortaba el trazo por arriba,
+            // abajo y en los extremos, y la comparación de tipografías recibía
+            // letras mutiladas. El margen crece con la caja.
+            padX = padY = std::clamp(int(std::lround(box.height() * 0.8)), 4, 200);
     } else {
         padX = std::clamp(int(std::lround(std::min(box.height() * 0.5,
                                                    box.width() * 0.15))),
@@ -510,9 +514,13 @@ QRect textCropRect(const QImage &image, const QRect &box)
     const int height = std::min(crop.height() - top, lastRow - firstRow + 1 + 2 * margin);
     int left = window.left();
     int width = crop.width();
-    // Si se ignoró una raya vertical, también se quita del recorte: el modelo
-    // la leía como un corchete delante del texto ("[lettering").
-    if (ignored > 0) {
+    // Ajuste horizontal a la tinta de la banda elegida: en rótulos grandes la
+    // caja del detector también queda corta a los lados, y una «G» o una «E»
+    // recortadas rompen la forma que compara el buscador de tipografías. En
+    // letra pequeña el recorte calibrado se conserva tal cual, salvo que haya
+    // que quitar una raya vertical: el modelo la leía como un corchete delante
+    // del texto ("[lettering").
+    if (ignored > 0 || box.height() > 20) {
         int firstColumn = -1;
         int lastColumn = -1;
         for (int x = 0; x < gray.width(); ++x) {
@@ -1482,10 +1490,16 @@ QPolygonF fittedLineQuad(const QImage &image, const QRectF &box, double degrees,
         length = std::max(box.width(), box.height());
         thickness = std::min(box.width(), box.height());
     }
-    const double marginX = std::clamp(box.height() * 0.12, 4.0, 24.0);
-    const double marginY = std::clamp(box.height() * 0.25, 8.0, 44.0);
-    const double stripLength = std::max(16.0, length + 2.0 * marginX);
-    const double stripThickness = std::max(16.0, thickness + 2.0 * marginY);
+    // La caja del detector es una banda fina (cerca de la mitad de la letra) y,
+    // en una línea ladeada, su alto mezcla el giro con el grosor: deshacer el
+    // giro con esa caja daba una franja más fina que la letra y recortaba el
+    // trazo por arriba, abajo y en los extremos. La franja se pide generosa y
+    // textCropRect se queda con la banda de tinta que contiene el centro.
+    const double marginX = std::clamp(box.height() * 0.6, 8.0, 160.0);
+    const double marginY = std::clamp(box.height() * 0.6, 8.0, 120.0);
+    const double stripLength = std::max(16.0, std::max(length, box.width()) + 2.0 * marginX);
+    const double stripThickness =
+        std::max({16.0, thickness + 2.0 * marginY, box.height() * 2.0 + 2.0 * marginY});
     const QPolygonF strip =
         et::orientedQuad(box.center(), stripLength, stripThickness, degrees);
     QImage turned = et::cropBlockRegion(image, box, strip, 0);
@@ -1689,19 +1703,23 @@ QVector<WordSegment> splitWords(const QImage &crop)
 OnnxOcrPlugin::OnnxOcrPlugin()
 {
     const QString directory = QCoreApplication::applicationDirPath() + QStringLiteral("/models");
-    // Modelo CJK de PP-OCRv5: chino, japonés (kana y kanji) y texto girado. Su
-    // exportación no lleva el diccionario en los metadatos, así que se carga
-    // aparte. Sin él queda el chino de PP-OCRv4, que no tiene kana.
-    const QString cjkModel = directory + QStringLiteral("/cjk_rec.onnx");
+    bool hasCjk = false;
     const QString cjkDict = directory + QStringLiteral("/ppocrv5_dict.txt");
-    if (QFile::exists(cjkModel) && QFile::exists(cjkDict))
+    // Modelo CJK de PP-OCRv5: chino, japonés (kana y kanji) y texto girado.
+    // Su exportación no lleva el diccionario en los metadatos, así que se
+    // carga aparte. Sin él queda el chino de PP-OCRv4, que no tiene kana.
+    const QString cjkModel = directory + QStringLiteral("/cjk_rec.onnx");
+    if (QFile::exists(cjkModel) && QFile::exists(cjkDict)) {
         m_recognizer.setPaths(QString(), cjkModel, cjkDict);
-    else
+        hasCjk = true;
+    } else {
         m_recognizer.setPaths(QString(), directory + QStringLiteral("/rec.onnx"), QString());
+        hasCjk = QFile::exists(directory + QStringLiteral("/rec.onnx"));
+    }
 
     const QString legacyModel = directory + QStringLiteral("/rec.onnx");
     const QString legacyDict = directory + QStringLiteral("/ppocr_keys_v1.txt");
-    if (QFile::exists(legacyModel) && QFile::exists(legacyDict)
+    if (hasCjk && QFile::exists(legacyModel) && QFile::exists(legacyDict)
         && QFile::exists(cjkModel)) {
         m_legacyRecognizer.setPaths(QString(), legacyModel, legacyDict);
         m_hasLegacy = true;
@@ -1732,8 +1750,7 @@ OnnxOcrPlugin::OnnxOcrPlugin()
     m_languages << QStringLiteral("auto") << QStringLiteral("en");
     if (QFile::exists(directory + QStringLiteral("/latin_rec.onnx")))
         m_languages << QStringLiteral("es");
-    if (QFile::exists(directory + QStringLiteral("/cjk_rec.onnx"))
-        || QFile::exists(directory + QStringLiteral("/rec.onnx"))) {
+    if (hasCjk) {
         m_languages << QStringLiteral("ja") << QStringLiteral("zh");
     }
     if (m_hasKorean)
@@ -3264,10 +3281,15 @@ OcrResponse OnnxOcrPlugin::detect(const OcrRequest &request)
                     length = std::max(box.width(), box.height());
                     thickness = std::min(box.width(), box.height());
                 }
-                const double margin = std::clamp(box.height() * 0.18, 8.0, 40.0);
-                const double stripLength = std::max(16.0, length + 2.0 * margin);
-                const double stripThickness =
-                    std::max(16.0, std::max(0.0, thickness) + 2.0 * margin);
+                // Igual que en fittedLineQuad: la franja se pide generosa
+                // porque la caja del detector es más fina que la letra; luego
+                // textCropRect se queda con la banda de tinta central.
+                const double margin = std::clamp(box.height() * 0.6, 8.0, 160.0);
+                const double stripLength =
+                    std::max(16.0, std::max(length, box.width()) + 2.0 * margin);
+                const double stripThickness = std::max(
+                    16.0, std::max({thickness + 2.0 * margin,
+                                    box.height() * 2.0 + 2.0 * margin}));
                 const QPolygonF strip =
                     et::orientedQuad(box.center(), stripLength, stripThickness, tilt);
                 QImage turned = et::cropBlockRegion(request.image, box, strip, 0);

@@ -14,22 +14,34 @@ namespace {
 constexpr int kBatchItems = 10;
 constexpr int kTimeoutMs = 30000;
 
-/// El servicio usa los códigos de Microsoft: el chino es zh-Hans.
+/// El servicio usa los códigos de Microsoft: el chino distingue simplificado
+/// (zh-Hans) y tradicional (zh-Hant), y las demás variantes regionales se
+/// conservan tal cual (es-MX, es-ES, pt-PT, en-GB, fr-CA). «es-ES» lo normaliza
+/// el servicio a «es», que es el español de España.
 QString edgeLanguage(const QString &code)
 {
-    if (code.startsWith(QLatin1String("zh")))
+    const QString lower = code.trimmed().toLower();
+    if (lower == QLatin1String("zh") || lower == QLatin1String("zh-cn")
+        || lower == QLatin1String("zh-sg") || lower == QLatin1String("zh-hans"))
         return QStringLiteral("zh-Hans");
-    return code;
+    if (lower == QLatin1String("zh-tw") || lower == QLatin1String("zh-hk")
+        || lower == QLatin1String("zh-mo") || lower == QLatin1String("zh-hant"))
+        return QStringLiteral("zh-Hant");
+    return code.trimmed();
 }
 
 } // namespace
 
 QStringList EdgeTranslatePlugin::languages() const
 {
-    return {QStringLiteral("auto"), QStringLiteral("en"), QStringLiteral("es"),
-            QStringLiteral("fr"),  QStringLiteral("de"), QStringLiteral("it"),
-            QStringLiteral("pt"),  QStringLiteral("ja"), QStringLiteral("zh"),
-            QStringLiteral("ko"),  QStringLiteral("ru")};
+    // Variantes comprobadas contra el servicio: es-ES (España) y es-MX (México)
+    // dan resultados distintos; también pt-PT, en-GB, fr-CA y el chino.
+    return {QStringLiteral("auto"),  QStringLiteral("en"),      QStringLiteral("en-GB"),
+            QStringLiteral("es-ES"),  QStringLiteral("es-MX"),
+            QStringLiteral("fr"),    QStringLiteral("fr-CA"),   QStringLiteral("de"),
+            QStringLiteral("it"),    QStringLiteral("pt"),      QStringLiteral("pt-PT"),
+            QStringLiteral("ja"),    QStringLiteral("zh-Hans"), QStringLiteral("zh-Hant"),
+            QStringLiteral("ko"),    QStringLiteral("ru")};
 }
 
 TranslationResponse EdgeTranslatePlugin::translate(const TranslationRequest &request)

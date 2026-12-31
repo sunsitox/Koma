@@ -30,6 +30,17 @@ class SettingsDialog;
 /// los ajustes y los avisos usen los mismos colores y tamaños que la ventana.
 QString komaAppStyleSheet(const QString &style = QStringLiteral("light"));
 
+/// Nombre visible de un idioma («es-MX» → «Español (México)»). Lo usan la
+/// ventana, Ajustes y el comparador de tipografías.
+QString languageDisplayName(const QString &code);
+
+/// Idioma recordado de un motor de traducción («source» o «target»).
+/// Devuelve vacío si ese motor aún no tiene idiomas guardados.
+QString rememberedProviderLanguage(const QString &providerId, bool target);
+/// Guarda los idiomas del motor activo y también como últimos usados.
+void rememberProviderLanguages(const QString &providerId, const QString &source,
+                               const QString &target);
+
 class MainWindow : public QMainWindow
 {
     Q_OBJECT
@@ -142,6 +153,9 @@ private:
     void refreshLanguageCombos();
     void refreshBlockList(int selectIndex = -1);
     void refreshBlockDetails();
+    /// Aplica el tamaño de letra configurado solo a los textos del panel de
+    /// detalles (transcripción, traducción, coordenadas y alternativas).
+    void applyDetailsTextSize(int pointSize);
     void updateBlockGeometryLabel();
     void updateWindowTitle();
     void setBusy(bool busy, const QString &message = QString());
@@ -230,6 +244,7 @@ private:
     QDockWidget *m_toolsDock = nullptr;
     QByteArray m_defaultDockState;
     QVBoxLayout *m_fontListLayout = nullptr;
+    QVBoxLayout *m_fontsLayout = nullptr;
     QStringList m_fontRows;
     /// Equivalentes de estilo en otro abecedario del bloque actual: no se
     /// guardan en el documento, se calculan solo cuando se piden.
@@ -243,6 +258,8 @@ private:
     QComboBox *m_ocrCombo = nullptr;
     QComboBox *m_ocrLangCombo = nullptr;
     QComboBox *m_translationCombo = nullptr;
+    /// Motor cuyos idiomas están en los desplegables ahora mismo.
+    QString m_activeTranslationProvider;
     QComboBox *m_sourceLangCombo = nullptr;
     QComboBox *m_targetLangCombo = nullptr;
     QComboBox *m_exporterCombo = nullptr;

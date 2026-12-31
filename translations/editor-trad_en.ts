@@ -1036,8 +1036,140 @@ Continue?</translation>
         <translation>Chinese</translation>
     </message>
     <message>
+        <source>Inglés (Reino Unido)</source>
+        <translation>English (UK)</translation>
+    </message>
+    <message>
+        <source>Inglés (EE. UU.)</source>
+        <translation>English (US)</translation>
+    </message>
+    <message>
+        <source>Español (España)</source>
+        <translation>Spanish (Spain)</translation>
+    </message>
+    <message>
+        <source>Español (México)</source>
+        <translation>Spanish (Mexico)</translation>
+    </message>
+    <message>
+        <source>Francés (Canadá)</source>
+        <translation>French (Canada)</translation>
+    </message>
+    <message>
+        <source>Portugués (Portugal)</source>
+        <translation>Portuguese (Portugal)</translation>
+    </message>
+    <message>
+        <source>Portugués (Brasil)</source>
+        <translation>Portuguese (Brazil)</translation>
+    </message>
+    <message>
+        <source>Chino simplificado</source>
+        <translation>Simplified Chinese</translation>
+    </message>
+    <message>
+        <source>Chino tradicional</source>
+        <translation>Traditional Chinese</translation>
+    </message>
+    <message>
         <source>Ruso</source>
         <translation>Russian</translation>
+    </message>
+    <message>
+        <source>Español (Latinoamérica)</source>
+        <translation>Spanish (Latin America)</translation>
+    </message>
+    <message>
+        <source>Árabe</source>
+        <translation>Arabic</translation>
+    </message>
+    <message>
+        <source>Búlgaro</source>
+        <translation>Bulgarian</translation>
+    </message>
+    <message>
+        <source>Checo</source>
+        <translation>Czech</translation>
+    </message>
+    <message>
+        <source>Danés</source>
+        <translation>Danish</translation>
+    </message>
+    <message>
+        <source>Neerlandés</source>
+        <translation>Dutch</translation>
+    </message>
+    <message>
+        <source>Estonio</source>
+        <translation>Estonian</translation>
+    </message>
+    <message>
+        <source>Finés</source>
+        <translation>Finnish</translation>
+    </message>
+    <message>
+        <source>Griego</source>
+        <translation>Greek</translation>
+    </message>
+    <message>
+        <source>Hebreo</source>
+        <translation>Hebrew</translation>
+    </message>
+    <message>
+        <source>Húngaro</source>
+        <translation>Hungarian</translation>
+    </message>
+    <message>
+        <source>Indonesio</source>
+        <translation>Indonesian</translation>
+    </message>
+    <message>
+        <source>Letón</source>
+        <translation>Latvian</translation>
+    </message>
+    <message>
+        <source>Lituano</source>
+        <translation>Lithuanian</translation>
+    </message>
+    <message>
+        <source>Noruego</source>
+        <translation>Norwegian</translation>
+    </message>
+    <message>
+        <source>Polaco</source>
+        <translation>Polish</translation>
+    </message>
+    <message>
+        <source>Rumano</source>
+        <translation>Romanian</translation>
+    </message>
+    <message>
+        <source>Eslovaco</source>
+        <translation>Slovak</translation>
+    </message>
+    <message>
+        <source>Esloveno</source>
+        <translation>Slovenian</translation>
+    </message>
+    <message>
+        <source>Sueco</source>
+        <translation>Swedish</translation>
+    </message>
+    <message>
+        <source>Tailandés</source>
+        <translation>Thai</translation>
+    </message>
+    <message>
+        <source>Turco</source>
+        <translation>Turkish</translation>
+    </message>
+    <message>
+        <source>Ucraniano</source>
+        <translation>Ukrainian</translation>
+    </message>
+    <message>
+        <source>Vietnamita</source>
+        <translation>Vietnamese</translation>
     </message>
     <message>
         <source>No se pudo abrir la imagen: %1</source>
@@ -1265,6 +1397,10 @@ Run: py -3 tools/fetch_ocr_deps.py</translation>
     <message>
         <source>Language / Idioma:</source>
         <translation>Language / Idioma:</translation>
+    </message>
+    <message>
+        <source>Tamaño de letra:</source>
+        <translation>Font size:</translation>
     </message>
     <message>
         <source>Language / Idioma</source>
